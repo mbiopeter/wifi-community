@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowDownToLine, Bell, CircleDollarSign, CreditCard, LayoutDashboard, Laptop, LogOut, Menu, Package, Settings2, UsersRound, Clock3, Wifi, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Bell, CircleDollarSign, CreditCard, LayoutDashboard, Laptop, LogOut, Menu, Package, Settings2, UsersRound, Clock3, Wifi, AlertTriangle, CheckCircle2, Info, X, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { adminApi, request } from "../../lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,8 @@ const money = value => `KES ${Number(value || 0).toLocaleString()}`;
 const date = value => value ? new Date(value).toLocaleString() : "—";
 
 export default function AdminApp() {
-  const [session, setSession] = useState(null), [csrf, setCsrf] = useState(""), [pageData, setPageData] = useState(null), [systemAccess, setSystemAccess] = useState(null), [notificationsOpen, setNotificationsOpen] = useState(false), [mobileNavOpen, setMobileNavOpen] = useState(false), [error, setError] = useState(""), [toast, setToast] = useState(""), [collapsed, setCollapsed] = useState(false);
-  const [identity, setIdentity] = useState({ business_name: "Wi-Fi Access", wifi_name: "Wi-Fi network" });
+  const [session, setSession] = useState(null), [csrf, setCsrf] = useState(""), [pageData, setPageData] = useState(null), [systemAccess, setSystemAccess] = useState(null), [notificationsOpen, setNotificationsOpen] = useState(false), [mobileNavOpen, setMobileNavOpen] = useState(false), [error, setError] = useState(""), [toast, setToast] = useState(""), [toastTone, setToastTone] = useState("success"), [collapsed, setCollapsed] = useState(false);
+  const [identity, setIdentity] = useState({ business_name: "Community Wi-Fi", wifi_name: "Wi-Fi network" });
   const [search, setSearch] = useState(""), [busy, setBusy] = useState(false);
   const pathname = usePathname();
   const section = pathname?.split("/").filter(Boolean)[1] || "dashboard";
@@ -45,7 +45,7 @@ export default function AdminApp() {
         const data = await adminApi(`${resource}${active === "customers" && search ? `?q=${encodeURIComponent(search)}` : ""}`);
         if (requestId !== loadSequence.current) return;
         setPageData(data);
-        if (data?.values) setIdentity({ business_name: data.values.business_name || "Wi-Fi Access", wifi_name: data.values.wifi_name || "Wi-Fi network" });
+        if (data?.values) setIdentity({ business_name: data.values.business_name || "Community Wi-Fi", wifi_name: data.values.wifi_name || "Wi-Fi network" });
       }
     } catch (e) { if (requestId === loadSequence.current) setError(e.message); }
   }, [active, search]);
@@ -89,10 +89,21 @@ export default function AdminApp() {
     return () => { loadSequence.current += 1; };
   }, [active, load]);
   useEffect(() => { setCollapsed(localStorage.getItem("admin-sidebar-collapsed") === "1"); }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(""), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+  useEffect(() => {
+    if (!error || !session?.authenticated) return;
+    setToastTone("error");
+    setToast(error);
+    setError("");
+  }, [error, session?.authenticated]);
 
   async function save(resource, body, success = "Saved") {
     setBusy(true); setError("");
-    try { await adminApi(resource, { method: "POST", csrf, body: JSON.stringify(body) }); setToast(success); await load(); return true; }
+    try { await adminApi(resource, { method: "POST", csrf, body: JSON.stringify(body) }); setToastTone("success"); setToast(success); await load(); return true; }
     catch (e) { setError(e.message); return false; }
     finally { setBusy(false); }
   }
@@ -107,7 +118,7 @@ export default function AdminApp() {
   async function logout() { try { await request("/admin-api/session", { method: "DELETE", csrf }); setSession({ authenticated: false, csrf }); location.assign("/admin/login"); } catch (e) { setError(e.message); } }
 
   if (!session) return null;
-  if (!session.authenticated) return <Login csrf={csrf} onSubmit={login} busy={busy} error={error} />;
+  if (!session.authenticated) return <Login csrf={csrf} onSubmit={login} busy={busy} error={error} identity={identity} />;
 
   const heading = NAV.find(item => item[0] === active)?.[1] || "Overview";
   const notifications = systemAccess?.notifications || [];
@@ -119,16 +130,28 @@ export default function AdminApp() {
         <div className="topbar-right"><span className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(new Date())}</span><div className="notification-wrap" ref={notificationWrapRef}><Button variant="ghost" size="icon" className="notification-trigger" aria-label={`Unread system notifications${notifications.length ? ` (${notifications.length})` : ""}`} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen(open => !open); refreshSystemAccess(); }}><Bell size={18}/>{notifications.length > 0 && <span className="notification-count">{notifications.length}</span>}</Button>{notificationsOpen && <section className="notification-popover" role="dialog" aria-label="Unread system notifications"><div className="notification-popover-head"><div><strong>Unread notifications</strong><small>Showing the 10 newest unread updates</small></div><Button variant="ghost" size="icon" className="notification-close" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={15}/></Button></div>{notifications.length ? <div className="notification-list">{notifications.map((item,index) => { const Icon = item.type === "error" ? AlertTriangle : item.type === "success" ? CheckCircle2 : Info; return <article className={`notification-item ${item.type}`} key={`${item.id||item.title||"notification"}-${index}`}><Icon size={17}/><div className="notification-copy"><strong>{item.title}</strong><p>{item.message}</p><small className="notification-time">{item.created_at ? date(item.created_at) : ""}</small></div><button className="notification-mark-read" type="button" aria-label={`Mark ${item.title} as read`} onClick={() => markNotificationRead(item.id)}>Mark read</button></article>; })}</div> : <div className="notification-empty">You’re all caught up.</div>}</section>}</div><span className="avatar">{identity.business_name.slice(0, 1).toUpperCase()}</span></div>
       </header>
       <div className="page-content" ref={pageContentRef}>{!systemAccess?.locked && <div className="page-heading"><div><div className="eyebrow">ADMINISTRATION</div><h1>{heading}</h1><p className="page-subtitle">{active === "dashboard" ? "Monitor performance and manage your Wi-Fi business." : `Manage your ${heading.toLowerCase()} workspace.`}</p></div>{active === "dashboard" && <Button asChild variant="outline" className="button button-light"><a href="/admin-api/reports/payments.csv"><ArrowDownToLine size={15}/> Download report</a></Button>}</div>}
-        {error && <div className="notice error">{error}</div>}{toast && <div className="notice success">{toast}</div>}
         {systemAccess?.locked ? <SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} locked/> : renderSection(active, pageData, save, action, search, setSearch, busy, systemAccess, refreshSystemAccess, csrf)}
-        <footer className="page-footer"><span>Wi-Fi Admin</span><span>Management console</span></footer>
       </div>
+      <footer className="page-footer"><span>Wi-Fi Admin</span><span>Management console</span></footer>
+      <div className="toast-region" aria-live="polite" aria-atomic="true">{toast && <div className={`toast-item ${toastTone}`} role={toastTone === "error" ? "alert" : "status"}>{toastTone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}<span>{toast}</span><button type="button" aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15}/></button></div>}</div>
     </main>
   </div>;
 }
 
-function Login({ csrf, onSubmit, busy, error }) {
-  return <main className="login-page"><Card className="panel login-card"><div className="brand-mark">W</div><div className="eyebrow">CONTROL CENTER</div><h1>Administrator sign in</h1><p>Manage your Wi-Fi business.</p>{error && <div className="notice error">{error}</div>}<form className="form-grid" onSubmit={onSubmit}><input type="hidden" name="csrf" value={csrf}/><Label>Username<Input name="username" autoComplete="username" required/></Label><Label>Password<Input type="password" name="password" autoComplete="current-password" required/></Label><Button className="button button-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button></form></Card></main>;
+function Login({ csrf, onSubmit, busy, error, identity }) {
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  return <main className="login-page"><Card className="panel login-card">
+    <div className="login-brand"><span className="brand-mark"><Wifi size={21}/></span><span><strong>{identity.business_name || "Wi-Fi Access"}</strong><small>ADMINISTRATOR CONSOLE</small></span></div>
+    <div className="eyebrow">SECURE WORKSPACE</div><h1>Welcome back</h1><p>Sign in to manage your network and customer access.</p>
+    {error && <div className="notice error" role="alert">{error}</div>}
+    <form className="form-grid" onSubmit={onSubmit}>
+      <input type="hidden" name="csrf" value={csrf}/>
+      <Label htmlFor="admin-username" className="login-field"><span className="login-field-label"><UserRound size={15}/> Username</span><Input id="admin-username" name="username" autoComplete="username" placeholder="Enter your username" required/></Label>
+      <div className="login-field-group"><Label htmlFor="admin-password" className="login-field"><span className="login-field-label"><LockKeyhole size={15}/> Password</span></Label><span className="login-password-control"><Input id="admin-password" type={passwordVisible ? "text" : "password"} name="password" autoComplete="current-password" placeholder="Enter your password" required/><button type="button" className="password-toggle" aria-label={passwordVisible ? "Hide password" : "Show password"} aria-pressed={passwordVisible} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span></div>
+      <Button className="button button-primary login-submit" disabled={busy}>{busy ? <><span className="login-spinner"/>Signing in…</> : <>Sign in <ArrowRight className="login-submit-arrow" size={16}/></>}</Button>
+    </form>
+    <footer className="login-footer"><span>© {new Date().getFullYear()} {identity.business_name || "Community Wi-Fi"}</span><span>Version 1.0.0</span></footer>
+  </Card></main>;
 }
 
 function renderSection(active, data, save, action, search, setSearch, busy, systemAccess, refreshSystemAccess, csrf) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, BadgeCheck, Check, Copy, KeyRound, ShieldCheck, Wifi } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, Check, Copy, KeyRound, LoaderCircle, ShieldCheck, Wifi } from "lucide-react";
 import { request } from "../../lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,11 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Portal() {
   const [packages, setPackages] = useState([]);
+  const [packagesLoading, setPackagesLoading] = useState(true);
   const [profile, setProfile] = useState({});
   const [selected, setSelected] = useState(null);
   const [phone, setPhone] = useState("");
@@ -29,7 +31,7 @@ export default function Portal() {
   const [claimResult, setClaimResult] = useState(null);
 
   useEffect(() => {
-    request("/api/packages").then(setPackages).catch(() => setPackages([]));
+    request("/api/packages").then(data => setPackages(Array.isArray(data) ? data : [])).catch(() => setPackages([])).finally(() => setPackagesLoading(false));
     let mounted = true;
     const refreshProfile = () => request("/api/portal").then(data => { if (mounted) setProfile(data); }).catch(() => {});
     refreshProfile();
@@ -144,24 +146,33 @@ export default function Portal() {
   return (
     <>
       <header className="top portal-top">
-        <a className="brand" href="/"><Wifi size={19} aria-hidden="true" /> {wifiName}</a>
-        <span className="status"><i />Local portal ready</span>
+        <a className="brand" href="/" aria-label={`Community Wi-Fi, ${wifiName}`}><span className="portal-brand-mark"><Wifi size={20} aria-hidden="true" /></span><span className="portal-brand-copy"><strong>Community Wi-Fi</strong><small>{wifiName}</small></span></a>
+        <span className="status"><i />Customer portal</span>
       </header>
       <main className="portal-main">
         <section className="hero">
-          <div className="hero-kicker"><span /> SIMPLE, FLEXIBLE WI-FI</div>
-          <h1>Wi-Fi that works<br /><span>around your day.</span></h1>
-          <p>Pick the access that suits you, pay with M-Pesa and get online in moments.</p>
-          <div className="local-note"><Check size={16} /> Internet access starts after your M-Pesa payment is approved.</div>
+          <div className="hero-copy">
+            <div className="hero-kicker"><span /> SIMPLE, FLEXIBLE WI-FI</div>
+            <h1>Good internet.<br /><span>On your terms.</span></h1>
+            <p>Choose a pass that fits your day, pay securely with M-Pesa, and get connected as soon as your payment is approved.</p>
+            <div className="local-note"><ShieldCheck size={16} /> Secure M-Pesa checkout · access starts after approval</div>
+          </div>
+          <div className="hero-visual" aria-hidden="true">
+            <span className="hero-orbit orbit-one"/><span className="hero-orbit orbit-two"/>
+            <div className="hero-signal"><Wifi size={62} strokeWidth={1.5}/><span className="signal-dot"/></div>
+            <div className="hero-network-card"><span className="network-card-mark"><Wifi size={16}/></span><span><strong>{wifiName}</strong><small>Choose a pass to get started</small></span><ArrowRight size={16}/></div>
+            <span className="hero-spark spark-one"/><span className="hero-spark spark-two"/>
+          </div>
         </section>
 
         <section id="packages" className="package-section">
           <div className="section-head">
-            <div><div className="eyebrow">FLEXIBLE ACCESS</div><h2>Pick your plan</h2></div>
+            <div><div className="eyebrow">PLANS FOR EVERY DAY</div><h2>Choose your internet pass</h2><p>Simple pricing. Instant access after payment confirmation.</p></div>
             <Badge variant="secondary">Prices in KES</Badge>
           </div>
           <div className="plans">
-            {packages.map(plan => (
+            {packagesLoading && Array.from({ length: 3 }, (_, index) => <Card className="plan plan-loading" key={`plan-loading-${index}`} aria-hidden="true"><CardHeader className="plan-header"><Skeleton className="h-5 w-32"/><Skeleton className="h-3 w-48"/></CardHeader><CardContent className="plan-content"><Skeleton className="h-10 w-36"/><div className="plan-loading-details"><Skeleton className="h-7 w-24"/><Skeleton className="h-7 w-28"/></div></CardContent><CardFooter className="plan-footer"><Skeleton className="h-11 w-full"/></CardFooter></Card>)}
+            {!packagesLoading && packages.map(plan => (
               <Card className="plan" key={plan.id}>
                 <CardHeader className="plan-header">
                   <CardTitle className="plan-title">{plan.name}</CardTitle>
@@ -176,7 +187,7 @@ export default function Portal() {
                 </CardFooter>
               </Card>
             ))}
-            {!packages.length && <div className="empty">No plans are available right now. Please check back shortly.</div>}
+            {!packagesLoading && !packages.length && <div className="empty"><span className="empty-icon"><Wifi size={21}/></span><strong>No passes are available right now</strong><span>Please check back shortly or contact support for help.</span></div>}
           </div>
         </section>
 
@@ -225,7 +236,7 @@ export default function Portal() {
             <Label htmlFor="claim-message">Paste the full successful M-Pesa message</Label>
             <textarea id="claim-message" className="claim-message" rows="5" maxLength="4000" placeholder="Example: UKL303CPC6 Confirmed. KSH5.00 sent to … on 21/11/26 at 2:46 PM …" required value={claimText} onChange={event => setClaimText(event.target.value)}/>
             {claimError && <div className="message error" role="alert">{claimError}</div>}
-            <Button className="primary" disabled={claimBusy}>{claimBusy ? "Checking payment…" : <>Verify and recover code <ArrowRight size={16}/></>}</Button>
+            <Button className="primary" disabled={claimBusy}>{claimBusy ? <><LoaderCircle className="portal-spinner" size={15}/>Checking payment…</> : <>Verify and recover code <ArrowRight size={16}/></>}</Button>
           </form>}
         </DialogContent>
       </Dialog>
@@ -256,7 +267,7 @@ export default function Portal() {
                   <Button className="primary" disabled={busy}>{busy ? "Sending request…" : <>Send payment prompt <ArrowRight size={16} /></>}</Button>
                   <p className="fine"><KeyRound size={13} /> We’ll send an STK Push. Enter your PIN on your phone to approve.</p>
                 </form>
-                <div className={`message ${message?.kind || ""}`} role="status">{message?.text}</div>
+                <div className={`message payment-state ${message?.kind || ""}`} role="status" aria-live="polite">{message?.text && <span className="payment-state-icon">{message.kind === "error" || message.kind === "warning" ? <AlertTriangle size={14}/> : message.kind === "ok" ? <Check size={14}/> : <LoaderCircle className="portal-spinner" size={14}/>}</span>}{message?.text}</div>
               </>
             )}
           </DialogContent>

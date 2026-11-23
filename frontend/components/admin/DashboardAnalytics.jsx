@@ -65,8 +65,8 @@ export default function DashboardAnalytics({ daily = [], heatmap = [], passMix =
         </div>
         <div className="heatmap-scroll">
           <div className="revenue-heatmap" role="grid" aria-label="Revenue by day and hour for the last seven days">
-            <div className="heatmap-day-heading" />
-            {Array.from({ length: 24 }, (_, hour) => <span className="heatmap-hour" key={hour}>{hour % 6 === 0 ? String(hour).padStart(2, "0") : ""}</span>)}
+            <div className="heatmap-day-heading">DAY</div>
+            {Array.from({ length: 24 }, (_, hour) => <span className="heatmap-hour" key={hour}>{hour % 3 === 0 ? String(hour).padStart(2, "0") : ""}</span>)}
             {week.map(day => (
               <div className="heatmap-row" role="row" key={day.value}>
                 <span className="heatmap-day" title={day.label}>{day.short}</span>
@@ -92,7 +92,10 @@ export function SectionSkeleton({ section }) {
     return <div className="dashboard-skeleton" aria-label="Loading dashboard" aria-busy="true">
       <section className="kpi-grid">{Array.from({ length: 4 }, (_, index) => <Card className="kpi-card skeleton-card" key={index}><Skeleton className="h-4 w-28"/><Skeleton className="h-8 w-20"/><Skeleton className="h-3 w-36"/></Card>)}</section>
       <Card className="panel analytics-card skeleton-chart"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div><Skeleton className="h-7 w-20"/></div><Skeleton className="h-64 w-full"/></Card>
-      <Card className="panel analytics-card skeleton-heatmap"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div></div><div className="skeleton-heatmap-grid">{Array.from({ length: 168 }, (_, index) => <Skeleton key={index} className="heatmap-skeleton-cell"/>)}</div></Card>
+      <Card className="panel analytics-card skeleton-heatmap"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div></div><div className="skeleton-heatmap-grid">{week.map(day => <div className="skeleton-heatmap-row" key={day.value}><span>{day.short}</span><div>{Array.from({ length: 24 }, (_, hour) => <Skeleton key={hour} className="heatmap-skeleton-cell"/>)}</div></div>)}</div></Card>
+      <div className="pass-status-strip skeleton-pass-status"><Skeleton className="h-4 w-36"/>{Array.from({ length: 3 }, (_, index) => <Skeleton className="h-4 w-24" key={index}/>)}</div>
+      <div className="secondary-stats skeleton-secondary-stats">{Array.from({ length: 3 }, (_, index) => <Card key={index}><Skeleton className="h-3 w-28"/><Skeleton className="h-6 w-20"/></Card>)}</div>
+      <TableSkeleton/>
     </div>;
   }
   if (section === "settings") return <div className="settings-layout settings-skeleton" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <Card className="panel settings-panel" key={index}><Skeleton className="h-5 w-52"/><Skeleton className="h-3 w-72"/><Skeleton className="h-11 w-full"/><Skeleton className="h-11 w-full"/></Card>)}<Card className="panel maintenance-panel"><Skeleton className="h-5 w-60"/><Skeleton className="h-3 w-80"/><Skeleton className="h-32 w-full"/></Card></div>;
