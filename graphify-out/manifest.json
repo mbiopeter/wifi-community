@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/DashboardAnalytics.jsx": {
-    "mtime": 1795435188.6125813,
-    "seen": 1795435425.8517044,
-    "ast_hash": "2aff9d8d169403257dd47f3521cbb5d2",
+    "mtime": 1795437725.2619424,
+    "seen": 1795437802.3984976,
+    "ast_hash": "645d80f1c79162391f887ff3467a4214",
     "semantic_hash": ""
   },
   "frontend/components/ui/chart.jsx": {

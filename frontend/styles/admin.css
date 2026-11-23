@@ -209,4 +209,7 @@ body:has(.app-shell){overflow:hidden;background:#eff5f2}
 .skeleton-heatmap-axis>div>span{color:#708076;text-align:center;font-size:8px;font-variant-numeric:tabular-nums}
 .skeleton-heatmap-row .heatmap-skeleton-cell{min-height:17px;border-radius:3px}
 @media(max-width:520px){.secondary-stats{grid-template-columns:1fr;gap:7px;margin:10px 0}.secondary-stats>div{grid-template-columns:1fr auto;align-items:center;padding:10px 12px}.secondary-stats>div>strong{font-size:16px}}
+.skeleton-heatmap-scroll:before{content:none}
+.skeleton-heatmap-row{display:block}
+.skeleton-heatmap-row>div{grid-column:auto}
 
