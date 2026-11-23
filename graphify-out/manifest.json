@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/DashboardAnalytics.jsx": {
-    "mtime": 1795427544.4450994,
-    "seen": 1795428435.120472,
-    "ast_hash": "93707a44f526947924acef28939a45e4",
+    "mtime": 1795431505.8668792,
+    "seen": 1795431862.0001729,
+    "ast_hash": "f917b760222f8d0959cdbfd1e834f4c4",
     "semantic_hash": ""
   },
   "frontend/components/ui/chart.jsx": {
@@ -324,9 +324,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/SettingsPanel.jsx": {
-    "mtime": 1795427846.920959,
-    "seen": 1795428435.120472,
-    "ast_hash": "cc11a3517ba6047266cd0c01e9728013",
+    "mtime": 1795431740.2757201,
+    "seen": 1795431862.0001729,
+    "ast_hash": "88ea557f181751575e417e11118a87b1",
     "semantic_hash": ""
   },
   "frontend/components/admin/SystemSubscriptionCard.jsx": {
