@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "frontend/components/customer/Portal.jsx": {
-    "mtime": 1795433902.6309347,
-    "seen": 1795434017.5873647,
-    "ast_hash": "b5bc914b0b5cd50965310da36e522516",
+    "mtime": 1795434224.7653675,
+    "seen": 1795434334.6028914,
+    "ast_hash": "5eb9f9831b5a8a5824e051801e553a1e",
     "semantic_hash": ""
   },
   "frontend/lib/api.js": {

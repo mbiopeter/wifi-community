@@ -1,7 +1,7 @@
 # Graph Report - WI-FI  (2026-11-23)
 
 ## Corpus Check
-- 47 files · ~26,086 words
+- 47 files · ~26,110 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 134 file(s) not represented in the graph (top: (none) 65, .body 61, .css 5)
 - WARNING: 134 of 192 files seen (70%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
