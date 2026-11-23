@@ -1,0 +1,65 @@
+"""SQLite schema and connection helpers."""
+import sqlite3
+from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from flask import current_app, g
+
+SCHEMA = """
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS admins(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, full_name TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS packages(id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', price REAL NOT NULL CHECK(price > 0), duration_value INTEGER NOT NULL CHECK(duration_value > 0), duration_unit TEXT NOT NULL CHECK(duration_unit IN ('minutes','hours','days','weeks','months')), max_devices INTEGER NOT NULL CHECK(max_devices > 0), active INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS subscriptions(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER REFERENCES packages(id), status TEXT NOT NULL, package_name TEXT NOT NULL, price REAL NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, starts_at TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER NOT NULL REFERENCES packages(id), subscription_id INTEGER REFERENCES subscriptions(id), amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'KES', phone TEXT NOT NULL, package_name TEXT NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, provider TEXT NOT NULL DEFAULT 'paystack', method TEXT NOT NULL DEFAULT 'mpesa', reference TEXT UNIQUE NOT NULL, provider_reference TEXT DEFAULT '', mpesa_reference TEXT DEFAULT '', paid_at TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', verified INTEGER NOT NULL DEFAULT 0, message TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), mac TEXT UNIQUE, ip TEXT DEFAULT '', name TEXT DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0, authorized INTEGER NOT NULL DEFAULT 0, last_seen TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reconnection_codes(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), subscription_id INTEGER NOT NULL UNIQUE REFERENCES subscriptions(id), code TEXT UNIQUE NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT);
+CREATE TABLE IF NOT EXISTS network_sessions(id INTEGER PRIMARY KEY, device_id INTEGER REFERENCES devices(id), subscription_id INTEGER REFERENCES subscriptions(id), router_session_id TEXT DEFAULT '', ip TEXT DEFAULT '', mac TEXT DEFAULT '', started_at TEXT NOT NULL, ended_at TEXT, status TEXT NOT NULL, upload_bytes INTEGER DEFAULT 0, download_bytes INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT DEFAULT '', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS webhook_events(id INTEGER PRIMARY KEY, event_key TEXT UNIQUE NOT NULL, received_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS system_subscription(id INTEGER PRIMARY KEY CHECK(id=1), installed_at TEXT NOT NULL, paid_until TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS system_subscription_payments(id INTEGER PRIMARY KEY, reference TEXT UNIQUE NOT NULL, provider_reference TEXT DEFAULT '', mpesa_reference TEXT DEFAULT '', phone TEXT NOT NULL, amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending', message TEXT DEFAULT '', paid_at TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_customer ON subscriptions(customer_id,status);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions(status,expires_at);
+CREATE INDEX IF NOT EXISTS idx_payments_reference ON payments(reference);
+CREATE INDEX IF NOT EXISTS idx_devices_customer ON devices(customer_id);
+CREATE INDEX IF NOT EXISTS idx_codes_code ON reconnection_codes(code,status);
+CREATE INDEX IF NOT EXISTS idx_system_subscription_payments_reference ON system_subscription_payments(reference);
+"""
+
+
+def connect():
+    if "db" not in g:
+        path = current_app.config["DATABASE"]
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        g.db = sqlite3.connect(path, timeout=15)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("PRAGMA journal_mode=WAL")
+    return g.db
+
+
+def close_db(_error=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db(app):
+    with app.app_context():
+        db = connect()
+        db.executescript(SCHEMA)
+        payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(payments)").fetchall()}
+        for name in ("mpesa_reference", "paid_at"):
+            if name not in payment_columns:
+                db.execute(f"ALTER TABLE payments ADD COLUMN {name} TEXT DEFAULT ''")
+        system_payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(system_subscription_payments)").fetchall()}
+        if "mpesa_reference" not in system_payment_columns:
+            db.execute("ALTER TABLE system_subscription_payments ADD COLUMN mpesa_reference TEXT DEFAULT ''")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_payments_mpesa_reference ON payments(mpesa_reference)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_payments_claim_match ON payments(phone,created_at)")
+        now = datetime.now(ZoneInfo(app.config["TIMEZONE"])).isoformat(timespec="seconds")
+        db.execute("INSERT OR IGNORE INTO system_subscription(id,installed_at,paid_until,updated_at) VALUES(1,?,'',?)", (now, now))
+        db.commit()
+    app.teardown_appcontext(close_db)

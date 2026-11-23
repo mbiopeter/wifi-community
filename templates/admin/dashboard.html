@@ -1,0 +1,14 @@
+{% extends 'admin/base.html' %}
+{% block title %}Overview{% endblock %}
+{% block subtitle %}<p class="page-subtitle">Monitor performance and manage your Wi-Fi business.</p>{% endblock %}
+{% block heading_actions %}<a class="button button-light" href="{{ url_for('admin.payment_report') }}">↓ &nbsp; Download report</a>{% endblock %}
+{% block content %}
+<section class="kpi-grid">
+{% for label,key,icon,tone in [('Total customers','customers','♙','blue'),('Active passes','active','◷','green'),('Revenue today','today','↗','violet'),('Pending payments','pending','◌','amber')] %}
+<article class="kpi-card"><div class="kpi-top"><span class="kpi-label">{{ label }}</span><span class="kpi-icon {{ tone }}">{{ icon }}</span></div><strong>{% if key=='today' %}KES {{ '%.0f'|format(stats[key]) }}{% else %}{{ stats[key] }}{% endif %}</strong><div class="kpi-foot"><span class="kpi-hint">{% if key=='today' %}Successful transactions{% elif key=='customers' %}Registered accounts{% elif key=='active' %}Currently in service{% else %}Awaiting confirmation{% endif %}</span></div></article>
+{% endfor %}</section>
+<section class="analytics-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h2>Revenue overview</h2><p>Successful payments over the last seven days</p></div><span class="chart-period">7 days</span></div><div class="chart-wrap"><canvas id="revenueChart" aria-label="Daily revenue chart"></canvas></div></article><article class="panel chart-panel mix-panel"><div class="panel-heading"><div><h2>Pass status</h2><p>Subscription portfolio</p></div></div><div class="donut-wrap"><canvas id="passChart" aria-label="Subscription status chart"></canvas></div><div class="legend-list" id="passLegend"></div></article></section>
+<section class="secondary-stats"><div><span>All-time revenue</span><strong>KES {{ '%.0f'|format(stats.revenue) }}</strong></div><div><span>Expired passes</span><strong>{{ stats.expired }}</strong></div><div><span>Authorized devices</span><strong>{{ stats.devices }}</strong></div></section>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Recent transactions</h2><p>The latest customer payments</p></div><a class="inline-link" href="{{ url_for('admin.payments') }}">View transactions <span>→</span></a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Customer</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>{% for p in recent %}<tr><td><span class="table-primary">{{ p.reference }}</span></td><td>{{ p.phone }}</td><td class="amount">KES {{ '%.0f'|format(p.amount) }}</td><td><span class="badge {{ p.status }}">{{ p.status }}</span></td><td>{{ p.created_at }}</td></tr>{% else %}<tr><td colspan="5" class="empty-state">No payments recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<script>window.adminAnalytics={daily:{{ daily|tojson }},passMix:{{ pass_mix|tojson }}};</script>
+{% endblock %}
