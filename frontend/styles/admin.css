@@ -63,6 +63,9 @@ body:has(.app-shell){overflow:hidden;background:#eff5f2}
 .login-card>.eyebrow,.login-card>h1,.login-card>p{text-align:center}
 .login-card>.eyebrow{color:#087f68}
 .login-card .button-primary{color:#fff!important;background:#087f68!important;box-shadow:0 2px 6px #087f6829}
+.login-card input{min-height:44px;border:1px solid #d2dfd8;border-radius:6px;padding:10px 12px;color:var(--admin-ink);background:#fff}
+.login-card input:focus{border-color:#16836d;outline:0;box-shadow:0 0 0 3px #16836d20}
+.login-card [data-slot=button]{min-height:42px;border-radius:6px!important}
 .login-card h1{font-size:23px;letter-spacing:-.035em}
 .login-card .form-grid{gap:16px}
 .login-card .form-grid label{grid-template-columns:105px minmax(0,1fr);align-items:center;gap:12px}
