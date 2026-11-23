@@ -27,6 +27,7 @@ body:has(.portal-top){color:#15293a;background:linear-gradient(150deg,#f1f6f4 0%
 .portal-brand-copy{display:grid;gap:2px}.portal-brand-copy strong{font-size:12px;font-weight:800;letter-spacing:-.01em}.portal-brand-copy small{color:#77877f;font-size:9px}
 .portal-top .status{gap:7px;padding:7px 10px;border:1px solid #dce9e2;border-radius:6px;color:#537063;background:#f4f9f6;font-size:9px;font-weight:700;letter-spacing:.03em}
 .portal-top .status i{width:7px;height:7px;margin:0;background:#14936f;box-shadow:0 0 0 3px #14936f18}
+.portal-top .status.is-checking{color:#78867e;border-color:#e2e8e4;background:#f7f9f7}.portal-top .status.is-checking i{background:#9aa79f;box-shadow:0 0 0 3px #9aa79f1c}
 .portal-main{width:min(100%,1200px);padding:24px 22px 16px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);align-items:center;gap:16px;max-width:none;min-height:300px;overflow:hidden;position:relative;padding:31px 36px;border:1px solid #1c4a48;border-radius:12px;color:#f5fbf8;background:linear-gradient(122deg,#102638 0%,#173d48 62%,#126853 100%);box-shadow:0 12px 26px #173d4814}
 .hero:after{content:"";position:absolute;top:-150px;right:17%;width:300px;height:300px;border:1px solid #ffffff0c;border-radius:50%;pointer-events:none}

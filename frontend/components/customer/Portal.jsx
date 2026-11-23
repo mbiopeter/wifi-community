@@ -15,6 +15,7 @@ export default function Portal() {
   const [packages, setPackages] = useState([]);
   const [packagesLoading, setPackagesLoading] = useState(true);
   const [profile, setProfile] = useState({});
+  const [portalOnline, setPortalOnline] = useState(false);
   const [selected, setSelected] = useState(null);
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState(null);
@@ -33,7 +34,7 @@ export default function Portal() {
   useEffect(() => {
     request("/api/packages").then(data => setPackages(Array.isArray(data) ? data : [])).catch(() => setPackages([])).finally(() => setPackagesLoading(false));
     let mounted = true;
-    const refreshProfile = () => request("/api/portal").then(data => { if (mounted) setProfile(data); }).catch(() => {});
+    const refreshProfile = () => request("/api/portal").then(data => { if (mounted) { setProfile(data); setPortalOnline(true); } }).catch(() => { if (mounted) setPortalOnline(false); });
     refreshProfile();
     const refreshTimer = window.setInterval(refreshProfile, 15000);
     window.addEventListener("focus", refreshProfile);
@@ -147,7 +148,7 @@ export default function Portal() {
     <>
       <header className="top portal-top">
         <a className="brand" href="/" aria-label={`Community Wi-Fi, ${wifiName}`}><span className="portal-brand-mark"><Wifi size={20} aria-hidden="true" /></span><span className="portal-brand-copy"><strong>Community Wi-Fi</strong><small>{wifiName}</small></span></a>
-        <span className="status"><i />Customer portal</span>
+        <span className={`status ${portalOnline ? "is-ready" : "is-checking"}`} role="status" aria-live="polite"><i />{portalOnline ? "Portal available" : "Checking portal"}</span>
       </header>
       <main className="portal-main">
         <section className="hero">
