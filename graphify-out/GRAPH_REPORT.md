@@ -1,13 +1,13 @@
 # Graph Report - WI-FI  (2026-11-23)
 
 ## Corpus Check
-- 47 files · ~25,763 words
+- 47 files · ~26,086 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 134 file(s) not represented in the graph (top: (none) 65, .body 61, .css 5)
 - WARNING: 134 of 192 files seen (70%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 379 nodes · 932 edges · 24 communities (10 shown, 14 thin omitted)
+- 379 nodes · 932 edges · 26 communities (12 shown, 14 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 15 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
@@ -26,17 +26,19 @@
 - portal.js
 - AGENTS.md
 - postcss.config.mjs
+- devDependencies
 - test_core.py
+- scripts
 - frontend/AGENTS.md
 
 ## God Nodes (most connected - your core abstractions)
 1. `connect()` - 55 edges
 2. `stamp()` - 27 edges
-3. `Portal()` - 23 edges
+3. `Portal()` - 24 edges
 4. `login_required()` - 18 edges
 5. `now()` - 17 edges
-6. `SystemSubscriptionCard()` - 17 edges
-7. `Button()` - 17 edges
+6. `Button()` - 17 edges
+7. `SystemSubscriptionCard()` - 16 edges
 8. `AdminApp()` - 15 edges
 9. `react` - 15 edges
 10. `Wi-Fi Subscription and Hotspot Management` - 15 edges
@@ -56,7 +58,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (24 total, 14 thin omitted)
+## Communities (26 total, 14 thin omitted)
 
 ### Community 0 - "customer.py"
 Cohesion: 0.07
@@ -68,7 +70,7 @@ Nodes (42): expire_subscriptions(), connect(), api_action(), api_admin_required(
 
 ### Community 2 - "AdminApp.jsx"
 Cohesion: 0.07
-Nodes (53): AdminLayout(), AdminApp(), action(), login(), logout(), markNotificationRead(), save(), date() (+45 more)
+Nodes (55): AdminLayout(), AdminApp(), action(), login(), logout(), markNotificationRead(), save(), date() (+47 more)
 
 ### Community 3 - "DashboardAnalytics.jsx"
 Cohesion: 0.17
@@ -79,8 +81,8 @@ Cohesion: 0.10
 Nodes (24): refresh_system_subscription_config(), claim_payment(), initiate_payment(), landing(), new_payment_reference(), normalize_phone(), packages(), parse_mpesa_message() (+16 more)
 
 ### Community 5 - "package.json"
-Cohesion: 0.08
-Nodes (32): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cn@^0.5.2, lucide-react@^0.577.0, next@^16.0.0, radix-ui@^1.8.1, react@^19.2.0 (+24 more)
+Cohesion: 0.10
+Nodes (20): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cn@^0.5.2, lucide-react@^0.577.0, next@^16.0.0, radix-ui@^1.8.1, react@^19.2.0 (+12 more)
 
 ### Community 6 - "components.json"
 Cohesion: 0.11
@@ -94,9 +96,17 @@ Nodes (26): Access from another device, Admin dashboard, API routes, Application
 Cohesion: 0.50
 Nodes (3): compilerOptions, baseUrl, paths
 
+### Community 18 - "devDependencies"
+Cohesion: 0.40
+Nodes (5): devDependencies, shadcn@^4.8.3, @tailwindcss/postcss@^4.1.14, shadcn, @tailwindcss/postcss
+
 ### Community 19 - "test_core.py"
 Cohesion: 0.20
 Nodes (6): MockNetwork, test_code_is_eight_digits_and_unique(), test_expiry_supports_months_and_weeks(), test_mock_network_authorize_block_revoke(), test_normalizes_kenyan_numbers(), test_rejects_invalid_phone()
+
+### Community 22 - "scripts"
+Cohesion: 0.40
+Nodes (5): scripts, build, dev, start, ui:add
 
 ## Knowledge Gaps
 - **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -111,10 +121,10 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `connect` be split into smaller, more focused modules?**
   _Cohesion score 0.1279220779220779 - nodes in this community are weakly interconnected._
 - **Should `AdminApp.jsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07310126582278481 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06905671466353218 - nodes in this community are weakly interconnected._
 - **Should `customer.py` be split into smaller, more focused modules?**
   _Cohesion score 0.1048780487804878 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.07765151515151515 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.1 - nodes in this community are weakly interconnected._
 - **Should `components.json` be split into smaller, more focused modules?**
   _Cohesion score 0.1111111111111111 - nodes in this community are weakly interconnected._
