@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/AdminApp.jsx": {
-    "mtime": 1795433856.3402367,
-    "seen": 1795434017.5873647,
-    "ast_hash": "00f80c681e652c2aa345d5140b950694",
+    "mtime": 1795435162.6510744,
+    "seen": 1795435425.8517044,
+    "ast_hash": "761bcf3ff296e05eff4e6c716767169f",
     "semantic_hash": ""
   },
   "frontend/components/admin/DataTable.jsx": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/DashboardAnalytics.jsx": {
-    "mtime": 1795433596.0675423,
-    "seen": 1795434017.5873647,
-    "ast_hash": "3532ef09b054f919211d7cbecabae013",
+    "mtime": 1795435188.6125813,
+    "seen": 1795435425.8517044,
+    "ast_hash": "2aff9d8d169403257dd47f3521cbb5d2",
     "semantic_hash": ""
   },
   "frontend/components/ui/chart.jsx": {
