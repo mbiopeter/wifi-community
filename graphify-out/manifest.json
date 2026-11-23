@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "routes/admin.py": {
-    "mtime": 1795339270.6721425,
-    "seen": 1795339320.4369988,
-    "ast_hash": "afae817d97084d9646f6867749592e37",
+    "mtime": 1795439299.7082038,
+    "seen": 1795439414.1803625,
+    "ast_hash": "71a695a57c3399296d7361a97e06ac13",
     "semantic_hash": ""
   },
   "routes/customer.py": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/SystemSubscriptionCard.jsx": {
-    "mtime": 1795427846.920959,
-    "seen": 1795428435.120472,
-    "ast_hash": "be9b5dc3681c57feaebe3130642e4cbc",
+    "mtime": 1795439338.4121525,
+    "seen": 1795439414.1803625,
+    "ast_hash": "d5911b81706136272700dfaac0edbaed",
     "semantic_hash": ""
   },
   "services/system_subscription.py": {

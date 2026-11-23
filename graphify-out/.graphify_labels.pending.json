@@ -1,7 +1,7 @@
 {
   "0": "customer.py",
   "1": "connect",
-  "2": "AdminApp.jsx",
+  "2": "Portal.jsx",
   "3": "DashboardAnalytics.jsx",
   "4": "customer.py",
   "5": "package.json",
@@ -17,12 +17,15 @@
   "15": "admin.js",
   "16": "run.ps1",
   "17": "postcss.config.mjs",
-  "18": "devDependencies",
+  "18": "AdminApp.jsx",
   "19": "test_core.py",
-  "20": "get",
-  "21": "post",
+  "20": "Button",
+  "21": "AdminApp",
   "22": "scripts",
   "23": "before_request",
   "24": "frontend/AGENTS.md",
+  "25": "SystemSubscriptionCard.jsx",
+  "26": "get",
+  "27": "post",
   "31": "before_request"
 }

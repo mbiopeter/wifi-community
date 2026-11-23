@@ -14,7 +14,10 @@ from zoneinfo import ZoneInfo
 from database import connect
 from services import subscription
 from services import payment
-from services.system_subscription import verify_payment as verify_system_subscription_payment
+from services.system_subscription import (
+    reconcile_payment as reconcile_system_subscription_payment,
+    verify_payment as verify_system_subscription_payment,
+)
 from services.network import get_network
 from routes.customer import normalize_phone, parse_mpesa_message
 from config import refresh_system_subscription_config
@@ -278,6 +281,20 @@ def api_system_subscription_reconcile():
 
     from services.system_subscription import recover_from_paystack
     try:
+        # A locally started system charge has a known Paystack reference. Verify
+        # that exact transaction first, using the supplied phone and SMS details;
+        # this avoids depending on Paystack's transaction-list indexing for the
+        # common case. Keep receipt search for payments without a matching local
+        # charge, or where a different receipt was pasted.
+        reference = str(body.get("reference") or "").strip()
+        if reference:
+            status, message = reconcile_system_subscription_payment(
+                db, reference, receipt, phone, amount_minor, sms_paid_at
+            )
+            if status in ("success", "already_used"):
+                result = _system_subscription_status(db)
+                result.update(payment_status=status, payment_message=message)
+                return jsonify(result)
         status, message = recover_from_paystack(db, receipt, phone, amount_minor, sms_paid_at)
     except payment.PaystackError as exc:
         current_app.logger.warning("Paystack system payment recovery failed: %s", exc)

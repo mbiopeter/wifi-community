@@ -19,6 +19,7 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
   const [error, setError] = useState("");
   const [reference, setReference] = useState("");
   const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputePhone, setDisputePhone] = useState(data?.phone || "");
   const [disputeText, setDisputeText] = useState("");
   const [disputeBusy, setDisputeBusy] = useState(false);
   const [disputeError, setDisputeError] = useState("");
@@ -90,7 +91,7 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
     event.preventDefault();
     setDisputeBusy(true); setDisputeError("");
     try {
-      const result = await adminApi("system-subscription/reconcile", { method: "POST", csrf, body: JSON.stringify({ phone, message: disputeText }) });
+      const result = await adminApi("system-subscription/reconcile", { method: "POST", csrf, body: JSON.stringify({ phone: disputePhone, message: disputeText, reference: data?.latest_payment?.reference || "" }) });
       if (result.payment_status === "already_used") {
         setMessage(result.message || "This M-Pesa transaction has already been counted. No extra days were added.");
         setError(""); setDisputeText(""); setDisputeOpen(false); onRefresh?.(); return;
@@ -130,7 +131,7 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
       {!data?.paystack_configured && <small className="system-key-hint">Add the separate SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY to the server .env to enable the prompt.</small>}
       {message && <div className="notice success system-payment-message"><CheckCircle2 size={15}/>{message}{reference && <small>Reference {reference}</small>}</div>}
       {error && <div className="notice error system-payment-message">{error}</div>}
-      <Button type="button" variant="outline" className="system-dispute-trigger" onClick={() => { setDisputeError(""); setDisputeOpen(true); }}>Dispute or reconfirm a payment</Button>
+      <Button type="button" variant="outline" className="system-dispute-trigger" onClick={() => { setDisputeError(""); setDisputePhone(phone); setDisputeOpen(true); }}>Dispute or reconfirm a payment</Button>
     </form>
     {locked && <div className="system-lock-note"><ShieldCheck size={16}/> Navigation remains available. System content unlocks after the payment is verified.</div>}
     {!locked && data?.latest_payment?.status === "pending" && <div className="system-pending-note"><Clock3 size={14}/> Latest system payment is waiting for M-Pesa approval.</div>}
@@ -138,11 +139,13 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
       <DialogContent className="system-dispute-modal">
         <DialogHeader><DialogTitle>Reconfirm a system payment</DialogTitle><DialogDescription>Paste the complete successful M-Pesa message. We will find its receipt in Paystack and check the system subscription amount, phone, and transaction time. Each receipt can add 30 days only once.</DialogDescription></DialogHeader>
         <form className="system-dispute-form" onSubmit={reconfirmPayment}>
+          <label htmlFor={locked ? "locked-system-dispute-phone" : "system-dispute-phone"}>Mobile number used for the payment</label>
+          <Input id={locked ? "locked-system-dispute-phone" : "system-dispute-phone"} type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={disputePhone} onChange={event => setDisputePhone(event.target.value)} required/>
           <label htmlFor={locked ? "locked-system-dispute-message" : "system-dispute-message"}>Full M-Pesa confirmation message</label>
           <textarea id={locked ? "locked-system-dispute-message" : "system-dispute-message"} value={disputeText} onChange={event => setDisputeText(event.target.value)} placeholder="e.g. ABC123XYZ9 Confirmed. KSH... sent to PAYSTACK PAYMENTS KENYA LIMITED..." rows={6} required/>
-          <small>Using phone {phone || "entered above"}. The message alone does not activate a subscription; Paystack verification is required.</small>
+          <small>The mobile number and message are matched against Paystack. A successful verification activates the system subscription; the message alone never marks a payment as paid.</small>
           {disputeError && <div className="notice error">{disputeError}</div>}
-          <div className="system-dispute-actions"><Button type="button" variant="outline" onClick={() => setDisputeOpen(false)}>Cancel</Button><Button type="submit" disabled={disputeBusy || !phone}>{disputeBusy ? <><LoaderCircle className="spin" size={15}/> Verifying payment</> : "Verify payment"}</Button></div>
+          <div className="system-dispute-actions"><Button type="button" variant="outline" onClick={() => setDisputeOpen(false)}>Cancel</Button><Button type="submit" disabled={disputeBusy || !disputePhone.trim() || !disputeText.trim()}>{disputeBusy ? <><LoaderCircle className="spin" size={15}/> Verifying payment</> : "Verify payment"}</Button></div>
         </form>
       </DialogContent>
     </Dialog>
