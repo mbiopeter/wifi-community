@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import SystemSubscriptionCard from "./SystemSubscriptionCard";
 
 const TABLES = [
@@ -54,22 +56,22 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
         <div className="panel-heading"><div><h2>Portal details</h2><p>Business identity and customer payment recovery.</p></div><span className="settings-symbol">⌘</span></div>
         <form className="form-grid" onSubmit={savePortal}>
           {[["business_name", "Business name"], ["wifi_name", "Wi-Fi network name"], ["support_phone", "Support phone"], ["support_email", "Support email"]].map(([name, label]) => (
-            <label key={name}>{label}<input name={name} type={name === "support_email" ? "email" : "text"} defaultValue={values[name] || ""} required={name === "business_name" || name === "wifi_name"}/></label>
+            <label key={name}>{label}<Input name={name} type={name === "support_email" ? "email" : "text"} defaultValue={values[name] || ""} required={name === "business_name" || name === "wifi_name"}/></label>
           ))}
-          <label className="settings-auto-resolve"><input type="checkbox" name="auto_resolve" defaultChecked={values.auto_resolve === "1"}/><span><strong>Automatic payment recovery</strong><small>Show customers a claim form to match an M-Pesa receipt with a payment already verified by Paystack.</small></span></label>
-          <button className="button button-primary">Save portal settings</button>
+          <label className="settings-auto-resolve"><Input type="checkbox" name="auto_resolve" defaultChecked={values.auto_resolve === "1"}/><span><strong>Automatic payment recovery</strong><small>Show customers a claim form to match an M-Pesa receipt with a payment already verified by Paystack.</small></span></label>
+          <Button className="button button-primary">Save portal settings</Button>
         </form>
       </section>
 
       <section className="panel settings-panel">
         <div className="panel-heading"><div><h2>Administrator login</h2><p>Update the username or set a new password for this account.</p></div><span className="settings-symbol">♙</span></div>
         <form className="form-grid" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); save("credentials", Object.fromEntries(["username", "current_password", "new_password", "confirm_password"].map(key => [key, fields.get(key)])), "Admin login updated"); event.currentTarget.reset(); }}>
-          <label>Username<input name="username" defaultValue={data.username} maxLength="80" required/></label>
-          <label>Current password<input name="current_password" type="password" required/></label>
+          <label>Username<Input name="username" defaultValue={data.username} maxLength="80" required/></label>
+          <label>Current password<Input name="current_password" type="password" required/></label>
           <div className="settings-note">Leave the new password fields blank to keep your current password.</div>
-          <label>New password<input name="new_password" type="password" minLength="10"/></label>
-          <label>Confirm new password<input name="confirm_password" type="password" minLength="10"/></label>
-          <button className="button button-primary">Update admin login</button>
+          <label>New password<Input name="new_password" type="password" minLength="10"/></label>
+          <label>Confirm new password<Input name="confirm_password" type="password" minLength="10"/></label>
+          <Button className="button button-primary">Update admin login</Button>
         </form>
       </section>
 
@@ -95,14 +97,14 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
         <div className="maintenance-table-list">
           {TABLES.map(([table, label, description]) => <div className="maintenance-table" key={table}>
             <div><strong>{label}</strong><small>{description}</small></div>
-            <button type="button" className="button button-danger-outline" onClick={() => prepare("clear_table", table)}>Clear table</button>
+            <Button type="button" variant="outline" className="button button-danger-outline" onClick={() => prepare("clear_table", table)}>Clear table</Button>
           </div>)}
         </div>
-        <div className="maintenance-reset-all"><div><strong>Reset all business data</strong><small>Clears payments, customers, subscriptions, packages, device sessions, webhooks, logs, and saved portal settings.</small></div><button type="button" className="button button-danger" onClick={() => prepare("reset_all")}>Reset system data</button></div>
+        <div className="maintenance-reset-all"><div><strong>Reset all business data</strong><small>Clears payments, customers, subscriptions, packages, device sessions, webhooks, logs, and saved portal settings.</small></div><Button type="button" variant="destructive" className="button button-danger" onClick={() => prepare("reset_all")}>Reset system data</Button></div>
         {pending && <form className="maintenance-confirm" onSubmit={confirmMaintenance}>
           <label htmlFor="maintenance-confirmation">To confirm, type <code>{pending.operation === "reset_all" ? "RESET ALL DATA" : `CLEAR ${pending.table}`}</code></label>
-          <input id="maintenance-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" />
-          <div><button type="button" className="button button-secondary" onClick={() => { setPending(null); setConfirmation(""); }}>Cancel</button><button type="submit" className="button button-danger" disabled={confirmation !== (pending.operation === "reset_all" ? "RESET ALL DATA" : `CLEAR ${pending.table}`)}>Confirm deletion</button></div>
+          <Input id="maintenance-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" />
+          <div><Button type="button" variant="secondary" className="button button-secondary" onClick={() => { setPending(null); setConfirmation(""); }}>Cancel</Button><Button type="submit" variant="destructive" className="button button-danger" disabled={confirmation !== (pending.operation === "reset_all" ? "RESET ALL DATA" : `CLEAR ${pending.table}`)}>Confirm deletion</Button></div>
         </form>}
       </section>
     </div>

@@ -11,3 +11,11 @@ body:has(.portal-top){margin:0;color:var(--portal-ink);background:#fbfcfd;font-f
 @media(max-width:520px){.portal-top{height:58px;padding-inline:16px}.portal-top .status{font-size:10px}.portal-main{padding:27px 15px 17px}.hero h1{font-size:clamp(39px,12vw,54px)}.section-head{align-items:flex-start;flex-direction:column;gap:7px}.plans{grid-template-columns:1fr;gap:12px}.plan-header{padding:17px 17px 4px!important}.plan-content{padding:8px 17px 14px!important}.plan-footer{padding:0 17px 17px!important}.reconnect,.claim-section,.developer-section{padding:17px}.reconnect-form .inline{grid-template-columns:1fr}.reconnect-form .inline button{width:100%}.portal-footer{flex-direction:column}.payment-modal{padding:20px!important}}
 @media(prefers-reduced-motion:reduce){.plan{transition:none}}
 
+/* Subtle green portal canvas and compact control geometry. */
+body:has(.portal-top){background:linear-gradient(145deg,#eff7f2 0%,#f8fbf9 48%,#eaf4ee 100%) fixed}
+.portal-top{background:#f8fcf9ed;border-bottom-color:#d9e7de}
+.portal-main .plan,.portal-main .reconnect,.portal-main .claim-section,.portal-main .developer-section{border-radius:9px!important}
+.portal-main input,.portal-main select,.portal-main textarea,.portal-main button[data-slot=button],.payment-modal input,.payment-modal button[data-slot=button]{border-radius:6px!important}
+.portal-main .choose,.payment-modal .primary{background:#087f68!important}
+.portal-main .choose:hover,.payment-modal .primary:hover{background:#076754!important}
+

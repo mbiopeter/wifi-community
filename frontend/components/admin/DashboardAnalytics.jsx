@@ -7,8 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const chartConfig = {
-  revenue: { label: "Revenue", color: "#596ff0" },
-  customers: { label: "Paying customers", color: "#25a986" },
+  revenue: { label: "Revenue", color: "#087f68" },
+  customers: { label: "Paying customers", color: "#7caf96" },
 };
 const week = [
   { value: 1, label: "Monday", short: "Mon" },
@@ -91,12 +91,12 @@ export function SectionSkeleton({ section }) {
   if (section === "dashboard") {
     return <div className="dashboard-skeleton" aria-label="Loading dashboard" aria-busy="true">
       <section className="kpi-grid">{Array.from({ length: 4 }, (_, index) => <Card className="kpi-card skeleton-card" key={index}><Skeleton className="h-4 w-28"/><Skeleton className="h-8 w-20"/><Skeleton className="h-3 w-36"/></Card>)}</section>
-      <Card className="panel skeleton-chart"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div><Skeleton className="h-7 w-20"/></div><Skeleton className="h-64 w-full"/></Card>
-      <Card className="panel skeleton-heatmap"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div></div><div className="skeleton-heatmap-grid">{Array.from({ length: 168 }, (_, index) => <Skeleton key={index} className="heatmap-skeleton-cell"/>)}</div></Card>
+      <Card className="panel analytics-card skeleton-chart"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div><Skeleton className="h-7 w-20"/></div><Skeleton className="h-64 w-full"/></Card>
+      <Card className="panel analytics-card skeleton-heatmap"><div className="skeleton-panel-heading"><div><Skeleton className="h-5 w-48"/><Skeleton className="h-3 w-64"/></div></div><div className="skeleton-heatmap-grid">{Array.from({ length: 168 }, (_, index) => <Skeleton key={index} className="heatmap-skeleton-cell"/>)}</div></Card>
     </div>;
   }
-  if (section === "settings") return <div className="settings-layout dashboard-skeleton" aria-busy="true">{Array.from({ length: 3 }, (_, index) => <Card className="panel settings-panel" key={index}><Skeleton className="h-5 w-52"/><Skeleton className="h-3 w-72"/><Skeleton className="h-11 w-full"/><Skeleton className="h-11 w-full"/></Card>)}</div>;
-  if (section === "packages") return <div className="dashboard-skeleton" aria-busy="true"><Card className="panel skeleton-chart"><Skeleton className="h-5 w-48"/><Skeleton className="h-48 w-full"/></Card><TableSkeleton/></div>;
+  if (section === "settings") return <div className="settings-layout settings-skeleton" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <Card className="panel settings-panel" key={index}><Skeleton className="h-5 w-52"/><Skeleton className="h-3 w-72"/><Skeleton className="h-11 w-full"/><Skeleton className="h-11 w-full"/></Card>)}<Card className="panel maintenance-panel"><Skeleton className="h-5 w-60"/><Skeleton className="h-3 w-80"/><Skeleton className="h-32 w-full"/></Card></div>;
+  if (section === "packages") return <div className="packages-skeleton" aria-busy="true"><Card className="panel skeleton-chart"><Skeleton className="h-5 w-48"/><Skeleton className="h-48 w-full"/></Card><TableSkeleton/></div>;
   return <TableSkeleton/>;
 }
 
