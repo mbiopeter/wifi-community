@@ -7,8 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const chartConfig = {
-  revenue: { label: "Revenue", color: "#087f68" },
-  customers: { label: "Paying customers", color: "#7caf96" },
+  revenue: { label: "Revenue", color: "#702bd1" },
+  customers: { label: "Paying customers", color: "#a477dc" },
 };
 const week = [
   { value: 1, label: "Monday", short: "Mon" },

@@ -2,7 +2,7 @@
   "0": "customer.py",
   "1": "connect",
   "2": "SystemSubscriptionCard.jsx",
-  "3": "test_core.py",
+  "3": "chart.jsx",
   "4": "customer.py",
   "5": "package.json",
   "6": "components.json",
@@ -24,9 +24,6 @@
   "22": "Portal.jsx",
   "23": "before_request",
   "24": "frontend/AGENTS.md",
-  "25": "devDependencies",
-  "26": "AdminApp.jsx",
-  "27": "scripts",
-  "28": "SettingsPanel",
+  "26": "Button",
   "31": "before_request"
 }
