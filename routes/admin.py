@@ -26,12 +26,12 @@ from config import refresh_system_subscription_config
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 MAINTENANCE_TABLES = (
-    "network_sessions", "reconnection_codes", "payments", "subscriptions",
+    "network_sessions", "reconnection_codes", "payments", "subscriptions", "expenses",
     "devices", "customers", "packages", "webhook_events", "audit_logs", "settings",
     "system_subscription_payments", "admins",
 )
 RESET_TABLE_ORDER = (
-    "network_sessions", "reconnection_codes", "payments", "subscriptions",
+    "network_sessions", "reconnection_codes", "payments", "subscriptions", "expenses",
     "devices", "customers", "packages", "webhook_events", "audit_logs", "settings",
 )
 
@@ -338,6 +338,25 @@ def api_payment_report():
     return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
+@bp.get("/api/reports/expenses.csv")
+@api_admin_required
+def api_expense_report():
+    date_from, date_to, error = _report_date_range()
+    if error:
+        return jsonify(error=error), 400
+    query = "SELECT expense_date,category,amount,notes,created_at FROM expenses"
+    params = ()
+    if date_from:
+        query += " WHERE expense_date BETWEEN ? AND ?"
+        params = (date_from, date_to)
+    rows = connect().execute(query + " ORDER BY expense_date DESC,id DESC", params).fetchall()
+    output = io.StringIO(); writer = csv.writer(output)
+    writer.writerow(["Date", "Category", "Amount (KES)", "Notes", "Recorded"])
+    writer.writerows([tuple(row) for row in rows])
+    filename = f"expense-report-{date_from}-to-{date_to}.csv" if date_from else "expense-report.csv"
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
 def _report_date_range():
     date_from = request.args.get("from", "").strip()
     date_to = request.args.get("to", "").strip()
@@ -420,17 +439,24 @@ def api_list(resource):
         "payments": "SELECT p.*,c.phone,s.package_name subscription_name FROM payments p JOIN customers c ON c.id=p.customer_id LEFT JOIN subscriptions s ON s.id=p.subscription_id ORDER BY p.id DESC LIMIT 500",
         "devices": "SELECT d.*,c.phone FROM devices d LEFT JOIN customers c ON c.id=d.customer_id ORDER BY d.id DESC",
         "subscriptions": "SELECT s.*,c.phone,(SELECT code FROM reconnection_codes r WHERE r.subscription_id=s.id AND r.status='active') code FROM subscriptions s JOIN customers c ON c.id=s.customer_id ORDER BY s.id DESC LIMIT 500",
+        "expenses": "SELECT * FROM expenses ORDER BY expense_date DESC,id DESC",
     }
     if resource == "customers":
         q = "%" + request.args.get("q", "").strip() + "%"
         rows = db.execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c WHERE c.phone LIKE ? OR c.full_name LIKE ? ORDER BY c.id DESC LIMIT 500", (q, q)).fetchall()
+        return jsonify([dict(row) for row in rows])
+    if resource == "vouchers":
+        rows = db.execute("SELECT r.id,r.code,r.status code_status,r.created_at,r.expires_at,r.last_used_at,s.id subscription_id,s.status subscription_status,s.package_name,s.price,c.phone FROM reconnection_codes r JOIN subscriptions s ON s.id=r.subscription_id JOIN customers c ON c.id=r.customer_id ORDER BY r.id DESC LIMIT 1000").fetchall()
+        return jsonify([dict(row) for row in rows])
+    if resource == "monitoring":
+        rows = db.execute("SELECT n.id,n.router_session_id,n.ip,COALESCE(NULLIF(n.mac,''),d.mac,'') mac,n.started_at,n.ended_at,n.status,n.upload_bytes,n.download_bytes,c.phone,s.package_name FROM network_sessions n LEFT JOIN devices d ON d.id=n.device_id LEFT JOIN subscriptions s ON s.id=n.subscription_id LEFT JOIN customers c ON c.id=s.customer_id ORDER BY n.id DESC LIMIT 1000").fetchall()
         return jsonify([dict(row) for row in rows])
     if resource == "dashboard":
         today = subscription.now().date().isoformat()
         first_day = (subscription.now().date() - __import__("datetime").timedelta(days=6)).isoformat()
         stats = {"customers": db.execute("SELECT COUNT(*) FROM customers").fetchone()[0], "active": db.execute("SELECT COUNT(*) FROM subscriptions WHERE status='active' AND expires_at>?", (subscription.stamp(),)).fetchone()[0], "expired": db.execute("SELECT COUNT(*) FROM subscriptions WHERE status='expired'").fetchone()[0], "devices": db.execute("SELECT COUNT(*) FROM devices WHERE authorized=1").fetchone()[0], "today": db.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='success' AND substr(created_at,1,10)=substr(?,1,10)", (subscription.stamp(),)).fetchone()[0], "revenue": db.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='success'").fetchone()[0], "pending": db.execute("SELECT COUNT(*) FROM payments WHERE status='pending'").fetchone()[0]}
         recent = db.execute("SELECT p.*,c.phone FROM payments p JOIN customers c ON c.id=p.customer_id ORDER BY p.id DESC LIMIT 12").fetchall()
-        daily = db.execute("WITH RECURSIVE days(day) AS (SELECT date(?) UNION ALL SELECT date(day,'+1 day') FROM days WHERE day<date(?)) SELECT days.day,COALESCE(SUM(p.amount),0) revenue,COUNT(DISTINCT p.customer_id) customers,COUNT(p.id) transactions FROM days LEFT JOIN payments p ON p.status='success' AND substr(p.created_at,1,10)=days.day GROUP BY days.day ORDER BY days.day", (first_day, today)).fetchall()
+        daily = db.execute("WITH RECURSIVE days(day) AS (SELECT date(?) UNION ALL SELECT date(day,'+1 day') FROM days WHERE day<date(?)) SELECT days.day,COALESCE(SUM(CASE WHEN p.status='success' THEN p.amount ELSE 0 END),0) revenue,COUNT(DISTINCT CASE WHEN p.status='success' THEN p.customer_id END) customers,COUNT(CASE WHEN p.status='success' THEN p.id END) transactions FROM days LEFT JOIN payments p ON substr(p.created_at,1,10)=days.day GROUP BY days.day ORDER BY days.day", (first_day, today)).fetchall()
         heatmap = db.execute("SELECT CAST(strftime('%w',substr(created_at,1,10)) AS INTEGER) weekday,CAST(substr(created_at,12,2) AS INTEGER) hour,COALESCE(SUM(amount),0) revenue,COUNT(*) transactions FROM payments WHERE status='success' AND substr(created_at,1,10)>=? AND substr(created_at,1,10)<=? GROUP BY weekday,hour ORDER BY weekday,hour", (first_day, today)).fetchall()
         mix = db.execute("SELECT status,COUNT(*) total FROM subscriptions GROUP BY status ORDER BY total DESC").fetchall()
         return jsonify(stats=stats, recent=[dict(r) for r in recent], daily=[dict(r) for r in daily], revenue_heatmap=[dict(r) for r in heatmap], pass_mix=[dict(r) for r in mix])
@@ -467,6 +493,13 @@ def api_list(resource):
 def api_action(resource, item_id, action):
     from flask import jsonify
     db = connect()
+    if resource == "expenses" and action == "delete":
+        deleted = db.execute("DELETE FROM expenses WHERE id=?", (item_id,)).rowcount
+        if not deleted:
+            abort(404)
+        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','expense.deleted',?,?)", (str(item_id), subscription.stamp()))
+        db.commit()
+        return jsonify(ok=True)
     if resource == "customers" and action == "toggle":
         db.execute("UPDATE customers SET active=1-active WHERE id=?", (item_id,))
         db.commit()
@@ -528,7 +561,20 @@ def api_save(resource):
     from flask import jsonify
     db = connect()
     body = request.get_json(silent=True) or {}
-    if resource == "packages":
+    if resource == "expenses":
+        expense_date = str(body.get("expense_date", "")).strip()
+        category = str(body.get("category", "")).strip()[:80]
+        notes = str(body.get("notes", "")).strip()[:500]
+        try:
+            datetime.strptime(expense_date, "%Y-%m-%d")
+            amount = float(body.get("amount"))
+            if not category or not math.isfinite(amount) or amount <= 0:
+                raise ValueError()
+        except (ValueError, TypeError):
+            return jsonify(error="Enter a valid date, category, and positive amount"), 400
+        db.execute("INSERT INTO expenses(expense_date,category,amount,notes,created_at) VALUES(?,?,?,?,?)", (expense_date, category, amount, notes, subscription.stamp()))
+        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','expense.created',?,?)", (f"{category}: {amount:.2f} KES · {expense_date}", subscription.stamp()))
+    elif resource == "packages":
         try:
             values = (body["name"].strip(), body.get("description", "").strip(), float(body["price"]), int(body["duration_value"]), body["duration_unit"], int(body["max_devices"]), int(bool(body.get("active", True))))
             if not values[0] or values[2] <= 0 or values[3] <= 0 or values[4] not in ("minutes", "hours", "days", "weeks", "months") or values[5] <= 0:

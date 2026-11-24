@@ -20,12 +20,14 @@ CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY, actor TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS webhook_events(id INTEGER PRIMARY KEY, event_key TEXT UNIQUE NOT NULL, received_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS system_subscription(id INTEGER PRIMARY KEY CHECK(id=1), installed_at TEXT NOT NULL, paid_until TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS system_subscription_payments(id INTEGER PRIMARY KEY, reference TEXT UNIQUE NOT NULL, provider_reference TEXT DEFAULT '', mpesa_reference TEXT DEFAULT '', phone TEXT NOT NULL, amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending', message TEXT DEFAULT '', paid_at TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY, expense_date TEXT NOT NULL, category TEXT NOT NULL, amount REAL NOT NULL CHECK(amount > 0), notes TEXT DEFAULT '', created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_customer ON subscriptions(customer_id,status);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions(status,expires_at);
 CREATE INDEX IF NOT EXISTS idx_payments_reference ON payments(reference);
 CREATE INDEX IF NOT EXISTS idx_devices_customer ON devices(customer_id);
 CREATE INDEX IF NOT EXISTS idx_codes_code ON reconnection_codes(code,status);
 CREATE INDEX IF NOT EXISTS idx_system_subscription_payments_reference ON system_subscription_payments(reference);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
 """
 
 
