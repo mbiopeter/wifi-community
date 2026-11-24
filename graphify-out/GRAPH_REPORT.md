@@ -1,7 +1,7 @@
 # Graph Report - WI-FI  (2026-11-24)
 
 ## Corpus Check
-- 49 files · ~28,135 words
+- 49 files · ~28,202 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 134 file(s) not represented in the graph (top: (none) 65, .body 61, .css 5)
 - WARNING: 134 of 195 files seen (69%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -43,8 +43,8 @@
 5. `login_required()` - 18 edges
 6. `renderSection()` - 17 edges
 7. `api_admin_required()` - 17 edges
-8. `SystemSubscriptionCard()` - 17 edges
-9. `now()` - 17 edges
+8. `now()` - 17 edges
+9. `SystemSubscriptionCard()` - 17 edges
 10. `AdminApp()` - 16 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -54,10 +54,10 @@
   README.md → services/network.py
 - `test_expiry_supports_months_and_weeks()` --calls--> `expiry()`  [EXTRACTED]
   tests/test_core.py → services/subscription.py
-- `claim_payment()` --calls--> `connect()`  [EXTRACTED]
-  routes/customer.py → database.py
-- `initiate_payment()` --calls--> `connect()`  [EXTRACTED]
-  routes/customer.py → database.py
+- `configured_app()` --uses--> `Config`  [INFERRED]
+  tests/test_payment_flow.py → config.py
+- `create_app()` --calls--> `stamp()`  [EXTRACTED]
+  app.py → services/subscription.py
 
 ## Import Cycles
 - None detected.

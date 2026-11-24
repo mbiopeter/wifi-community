@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/AdminApp.jsx": {
-    "mtime": 1795524327.2410126,
-    "seen": 1795524359.1164575,
-    "ast_hash": "854d37063176fd666057e1ff01c93c07",
+    "mtime": 1795524720.0866323,
+    "seen": 1795524783.2531066,
+    "ast_hash": "5dc4da654b231be04d4ba4d6033d11dd",
     "semantic_hash": ""
   },
   "frontend/components/admin/DataTable.jsx": {

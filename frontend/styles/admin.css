@@ -230,6 +230,10 @@ body:has(.app-shell){overflow:hidden;background:#eff5f2}
 @media(max-width:1000px){.expense-entry-form{grid-template-columns:repeat(2,minmax(0,1fr))}.expense-entry-form .expense-notes{grid-column:1/-1}.expense-entry-form>[data-slot=button]{grid-column:1/-1;justify-self:end}.capability-metrics>[data-slot=card]>strong{font-size:17px}}
 @media(max-width:650px){.capability-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.capability-metrics>[data-slot=card]{min-height:72px;padding:10px 11px}.capability-metrics>[data-slot=card]>strong{font-size:16px}.expense-entry-form{grid-template-columns:1fr}.expense-entry-form .expense-notes,.expense-entry-form>[data-slot=button]{grid-column:auto}.expense-entry-form>[data-slot=button]{width:100%}.capability-workspace .panel-heading{align-items:flex-start}.capability-workspace .panel-heading>[data-slot=button]{flex:0 0 auto}}
 
+/* Use more of the available display width for admin tables and overview cards. */
+.page-content{padding-right:clamp(16px,2vw,32px);padding-left:clamp(16px,2vw,32px)}
+.page-heading,.dashboard-welcome,.kpi-grid,.dashboard-analytics,.secondary-stats,.table-panel,.capability-workspace{max-width:1600px}
+
 /* Screenshot-led billing workspace theme: white navigation and violet accents. */
 .app-shell{--admin-primary:#702bd1;--admin-canvas:#f6f7f9;--admin-line:#e5e7eb;--primary:#702bd1;--primary-foreground:#fff;--accent:#f1eaff;--accent-foreground:#5d20b4;--ring:#8b5add;background:#f6f7f9}
 .sidebar{width:244px;flex-basis:244px;padding:10px 10px 14px;color:#374151;background:#fff;border-right:1px solid #e7e8eb;box-shadow:none}
