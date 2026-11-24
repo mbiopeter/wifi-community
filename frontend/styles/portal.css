@@ -91,4 +91,5 @@ body:has(.portal-top){color:#15293a;background:linear-gradient(150deg,#f1f6f4 0%
 .plan-footer{padding:0 21px 21px!important}
 .choose{min-height:44px!important;border-radius:8px!important;font-size:11px;font-weight:800;box-shadow:0 6px 15px #087f6826}
 @media(max-width:600px){.plans{grid-template-columns:1fr;gap:11px}.plan-header{padding:17px 17px 5px!important}.plan-content{gap:14px;padding:10px 17px 15px!important}.plan-footer{padding:0 17px 17px!important}.plan-header p{min-height:0}.price{font-size:32px}}
+.portal-main .plan-footer{padding-top:16px!important}
 

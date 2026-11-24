@@ -322,11 +322,70 @@ def api_system_subscription_reconcile():
 @bp.get("/api/reports/payments.csv")
 @api_admin_required
 def api_payment_report():
-    rows = connect().execute("SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p ORDER BY p.id DESC").fetchall()
+    date_from, date_to, error = _report_date_range()
+    if error:
+        return jsonify(error=error), 400
+    query = "SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p"
+    params = ()
+    if date_from:
+        query += " WHERE date(p.created_at) BETWEEN ? AND ?"
+        params = (date_from, date_to)
+    rows = connect().execute(query + " ORDER BY p.id DESC", params).fetchall()
     output = io.StringIO(); writer = csv.writer(output)
     writer.writerow(["Reference", "Customer", "Package", "Amount", "Currency", "Provider", "Method", "Status", "Verified", "Created"])
     writer.writerows([tuple(r) for r in rows])
-    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=payment-report.csv"})
+    filename = f"payment-report-{date_from}-to-{date_to}.csv" if date_from else "payment-report.csv"
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
+def _report_date_range():
+    date_from = request.args.get("from", "").strip()
+    date_to = request.args.get("to", "").strip()
+    if not date_from and not date_to:
+        return "", "", None
+    try:
+        start = datetime.strptime(date_from, "%Y-%m-%d").date()
+        end = datetime.strptime(date_to, "%Y-%m-%d").date()
+    except ValueError:
+        return "", "", "Choose a valid start and end date."
+    if end < start:
+        return "", "", "The end date must be the same as or after the start date."
+    return date_from, date_to, None
+
+
+@bp.get("/api/system-subscription/payments")
+@api_admin_required
+def api_system_subscription_payments():
+    rows = connect().execute("SELECT id,reference,provider_reference,mpesa_reference,phone,amount,status,message,paid_at,created_at FROM system_subscription_payments ORDER BY id DESC").fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@bp.get("/api/system-subscription/payments/<reference>/receipt")
+@api_admin_required
+def api_system_subscription_payment_receipt(reference):
+    row = connect().execute("SELECT * FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
+    if not row:
+        return jsonify(error="System payment not found"), 404
+    return render_template("system_payment_receipt.html", payment=row)
+
+
+@bp.get("/api/reports/system-payments.csv")
+@api_admin_required
+def api_system_payment_report():
+    date_from, date_to, error = _report_date_range()
+    if error:
+        return jsonify(error=error), 400
+    query = "SELECT reference,provider_reference,mpesa_reference,phone,amount,'KES',status,paid_at,created_at,message FROM system_subscription_payments"
+    params = ()
+    if date_from:
+        query += " WHERE date(created_at) BETWEEN ? AND ?"
+        params = (date_from, date_to)
+    rows = connect().execute(query + " ORDER BY id DESC", params).fetchall()
+    output = io.StringIO(); writer = csv.writer(output)
+    writer.writerow(["Payment reference", "Paystack transaction", "M-Pesa receipt", "Phone", "Amount", "Currency", "Status", "Paid at", "Created", "Details"])
+    writer.writerows([tuple(row) for row in rows])
+    filename = f"system-payment-report-{date_from}-to-{date_to}.csv" if date_from else "system-payment-report.csv"
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
 @bp.route("/api/session", methods=["GET", "POST", "DELETE"])
@@ -385,7 +444,15 @@ def api_list(resource):
         packages = db.execute("SELECT id,name,price FROM packages WHERE active=1 AND archived=0 ORDER BY name").fetchall()
         return jsonify(subscriptions=[dict(r) for r in rows], customers=[dict(r) for r in customers], packages=[dict(r) for r in packages])
     if resource == "reports/payments.csv":
-        rows = db.execute("SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p ORDER BY p.id DESC").fetchall()
+        date_from, date_to, error = _report_date_range()
+        if error:
+            return jsonify(error=error), 400
+        query = "SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p"
+        params = ()
+        if date_from:
+            query += " WHERE date(p.created_at) BETWEEN ? AND ?"
+            params = (date_from, date_to)
+        rows = db.execute(query + " ORDER BY p.id DESC", params).fetchall()
         output = io.StringIO(); writer = csv.writer(output)
         writer.writerow(["Reference", "Customer", "Package", "Amount", "Currency", "Provider", "Method", "Status", "Verified", "Created"])
         writer.writerows([tuple(r) for r in rows])
@@ -564,7 +631,15 @@ def dashboard():
 @bp.get("/reports/payments.csv")
 @login_required
 def payment_report():
-    rows = connect().execute("SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p ORDER BY p.id DESC").fetchall()
+    date_from, date_to, error = _report_date_range()
+    if error:
+        abort(400, description=error)
+    query = "SELECT COALESCE(NULLIF(p.mpesa_reference,''),p.reference),p.phone,p.package_name,p.amount,p.currency,p.provider,p.method,p.status,p.verified,p.created_at FROM payments p"
+    params = ()
+    if date_from:
+        query += " WHERE date(p.created_at) BETWEEN ? AND ?"
+        params = (date_from, date_to)
+    rows = connect().execute(query + " ORDER BY p.id DESC", params).fetchall()
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["Reference", "Customer", "Package", "Amount", "Currency", "Provider", "Method", "Status", "Verified", "Created"])

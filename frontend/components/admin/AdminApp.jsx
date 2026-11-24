@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowDownToLine, ArrowRight, Bell, CircleDollarSign, CreditCard, LayoutDashboard, Laptop, LogOut, Menu, Package, Settings2, UsersRound, Clock3, Wifi, AlertTriangle, CheckCircle2, Info, X, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Bell, CircleDollarSign, CreditCard, LayoutDashboard, Laptop, LogOut, Menu, Package, Settings2, UsersRound, Clock3, Wifi, AlertTriangle, CheckCircle2, Info, X, Eye, EyeOff, LockKeyhole, UserRound, ReceiptText } from "lucide-react";
 import { adminApi, request } from "../../lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,10 @@ import DataTable from "./DataTable";
 import DashboardAnalytics, { SectionSkeleton } from "./DashboardAnalytics";
 import SettingsPanel from "./SettingsPanel";
 import SystemSubscriptionCard from "./SystemSubscriptionCard";
+import SystemPayments from "./SystemPayments";
+import ReportExportDialog from "./ReportExportDialog";
 
-const NAV = [["dashboard", "Overview", LayoutDashboard], ["customers", "Customers", UsersRound], ["subscriptions", "Subscriptions", Clock3], ["devices", "Devices", Laptop], ["payments", "Payments", CreditCard], ["packages", "Packages", Package], ["settings", "Settings", Settings2]];
+const NAV = [["dashboard", "Overview", LayoutDashboard], ["customers", "Customers", UsersRound], ["subscriptions", "Subscriptions", Clock3], ["devices", "Devices", Laptop], ["payments", "Payments", CreditCard], ["system-payments", "System payments", ReceiptText], ["packages", "Packages", Package], ["settings", "Settings", Settings2]];
 const UNITS = ["minutes", "hours", "days", "weeks", "months"];
 const money = value => `KES ${Number(value || 0).toLocaleString()}`;
 const date = value => value ? new Date(value).toLocaleString() : "—";
@@ -42,7 +44,7 @@ export default function AdminApp() {
         if (requestId !== loadSequence.current) return;
         setSystemAccess(access);
         if (access.locked) { setPageData(null); return; }
-        const resource = active === "dashboard" ? "dashboard" : active;
+        const resource = active === "dashboard" ? "dashboard" : active === "system-payments" ? "system-subscription/payments" : active;
         const data = await adminApi(`${resource}${active === "customers" && search ? `?q=${encodeURIComponent(search)}` : ""}`);
         if (requestId !== loadSequence.current) return;
         setPageData(data);
@@ -130,7 +132,7 @@ export default function AdminApp() {
       <header className="topbar"><div className="topbar-left"><Button variant="ghost" size="icon" className="icon-button sidebar-toggle" aria-label={mobileNavOpen?"Close navigation":"Open navigation"} aria-expanded={mobileNavOpen} onClick={()=>{if(window.matchMedia("(max-width: 760px)").matches)setMobileNavOpen(open=>!open);else{const value=!collapsed;setCollapsed(value);localStorage.setItem("admin-sidebar-collapsed",value?"1":"0");}}}><Menu size={18}/></Button><div className="crumb"><span>Workspace</span><b>/</b><strong>{heading}</strong></div></div>
         <div className="topbar-right"><span className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(new Date())}</span><div className="notification-wrap" ref={notificationWrapRef}><Button variant="ghost" size="icon" className="notification-trigger" aria-label={`Unread system notifications${notifications.length ? ` (${notifications.length})` : ""}`} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen(open => !open); refreshSystemAccess(); }}><Bell size={18}/>{notifications.length > 0 && <span className="notification-count">{notifications.length}</span>}</Button>{notificationsOpen && <section className="notification-popover" role="dialog" aria-label="Unread system notifications"><div className="notification-popover-head"><div><strong>Unread notifications</strong><small>Showing the 10 newest unread updates</small></div><Button variant="ghost" size="icon" className="notification-close" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={15}/></Button></div>{notifications.length ? <div className="notification-list">{notifications.map((item,index) => { const Icon = item.type === "error" ? AlertTriangle : item.type === "success" ? CheckCircle2 : Info; return <article className={`notification-item ${item.type}`} key={`${item.id||item.title||"notification"}-${index}`}><Icon size={17}/><div className="notification-copy"><strong>{item.title}</strong><p>{item.message}</p><small className="notification-time">{item.created_at ? date(item.created_at) : ""}</small></div><button className="notification-mark-read" type="button" aria-label={`Mark ${item.title} as read`} onClick={() => markNotificationRead(item.id)}>Mark read</button></article>; })}</div> : <div className="notification-empty">You’re all caught up.</div>}</section>}</div><span className="avatar">{identity.business_name.slice(0, 1).toUpperCase()}</span></div>
       </header>
-      <div className="page-content" ref={pageContentRef}>{!systemAccess?.locked && <div className="page-heading"><div><div className="eyebrow">ADMINISTRATION</div><h1>{heading}</h1><p className="page-subtitle">{active === "dashboard" ? "Monitor performance and manage your Wi-Fi business." : `Manage your ${heading.toLowerCase()} workspace.`}</p></div>{active === "dashboard" && <Button asChild variant="outline" className="button button-light"><a href="/admin-api/reports/payments.csv"><ArrowDownToLine size={15}/> Download report</a></Button>}</div>}
+      <div className="page-content" ref={pageContentRef}>{!systemAccess?.locked && <div className="page-heading"><div><div className="eyebrow">ADMINISTRATION</div><h1>{heading}</h1><p className="page-subtitle">{active === "dashboard" ? "Monitor performance and manage your Wi-Fi business." : `Manage your ${heading.toLowerCase()} workspace.`}</p></div>{active === "dashboard" && <ReportExportDialog endpoint="/admin-api/reports/payments.csv" title="Export payment report" trigger={<Button variant="outline" className="button button-light"><ArrowDownToLine size={15}/> Download report</Button>}/>}</div>}
         {systemAccess?.locked ? <SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} onToast={notifyToast} locked/> : renderSection(active, pageData, save, action, search, setSearch, busy, systemAccess, refreshSystemAccess, csrf, notifyToast)}
       </div>
       <footer className="page-footer"><span>Wi-Fi Admin</span><span>Management console</span></footer>
@@ -157,6 +159,7 @@ function Login({ csrf, onSubmit, busy, error, identity }) {
 
 function renderSection(active, data, save, action, search, setSearch, busy, systemAccess, refreshSystemAccess, csrf, onToast) {
   if (!data) return <SectionSkeleton section={active}/>;
+  if (active === "system-payments") return <SystemPayments data={data}/>;
   if (active === "dashboard") {
     const stats = data.stats || {};
     const metrics = [["Total customers", "customers", "blue", UsersRound], ["Active passes", "active", "green", Wifi], ["Revenue today", "today", "violet", CircleDollarSign], ["Pending payments", "pending", "amber", Clock3]];
