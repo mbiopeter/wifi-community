@@ -15,6 +15,7 @@ from database import connect
 from services import subscription
 from services import payment
 from services.system_subscription import (
+    local_time as system_subscription_time,
     reconcile_payment as reconcile_system_subscription_payment,
     verify_payment as verify_system_subscription_payment,
 )
@@ -39,9 +40,9 @@ def _system_subscription_status(db):
     refresh_system_subscription_config(current_app.config)
     row = db.execute("SELECT * FROM system_subscription WHERE id=1").fetchone()
     now = subscription.now()
-    installed_at = datetime.fromisoformat(row["installed_at"])
+    installed_at = system_subscription_time(row["installed_at"])
     trial_until = installed_at + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
-    paid_until = datetime.fromisoformat(row["paid_until"]) if row["paid_until"] else None
+    paid_until = system_subscription_time(row["paid_until"]) if row["paid_until"] else None
     trial_active = now < trial_until
     paid_active = bool(paid_until and now < paid_until)
     active = trial_active or paid_active
@@ -253,10 +254,16 @@ def api_system_subscription_payment(reference):
         status, message = verify_system_subscription_payment(db, reference)
     except payment.PaystackError as exc:
         current_app.logger.warning("System payment verification failed: %s", exc)
-        return jsonify(error="Paystack could not be checked right now. Please try again."), 503
+        current = db.execute("SELECT status,message FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
+        if current:
+            return jsonify(status=current["status"], message=current["message"] or str(exc), payment_status=current["status"], payment_reference=reference)
+        return jsonify(error="System payment not found"), 404
     except Exception:
         current_app.logger.exception("Unexpected system payment verification failure for reference %s", reference)
-        return jsonify(error="We could not check this payment right now. Please try again."), 503
+        current = db.execute("SELECT status,message FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
+        if current:
+            return jsonify(status=current["status"], message=current["message"] or "Payment is still being checked.", payment_status=current["status"], payment_reference=reference)
+        return jsonify(error="System payment not found"), 404
     if status == "not_found":
         return jsonify(error=message), 404
     if status == "unconfigured":

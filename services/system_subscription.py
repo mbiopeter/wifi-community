@@ -13,8 +13,8 @@ def is_active(db):
     if not row:
         return False
     now = subscription.now()
-    trial_until = datetime.fromisoformat(row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
-    paid_until = datetime.fromisoformat(row["paid_until"]) if row["paid_until"] else None
+    trial_until = local_time(row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
+    paid_until = local_time(row["paid_until"]) if row["paid_until"] else None
     return now < trial_until or bool(paid_until and now < paid_until)
 
 
@@ -39,6 +39,13 @@ def _utc_time(value, assume_timezone):
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=assume_timezone)
     return parsed.astimezone(timezone.utc)
+
+
+def local_time(value):
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=ZoneInfo(current_app.config["TIMEZONE"]))
+    return parsed
 
 
 def verify_payment(db, reference, transaction=None):
@@ -92,37 +99,40 @@ def verify_payment(db, reference, transaction=None):
         except ValueError:
             return "failed", "Verified phone number is invalid"
 
-    db.execute("BEGIN IMMEDIATE")
-    current = db.execute("SELECT status,created_at,message FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
-    if current["status"] == "success":
-        db.commit()
-        return "success", "System subscription payment already verified"
-    current_timed_out = current["status"] == "failed" and str(current["message"] or "").startswith("Payment timed out after 4 minutes")
-    if current["status"] != "pending" and not current_timed_out:
-        db.commit()
-        return current["status"], current["message"] or "System subscription payment failed"
-    now = subscription.now()
-    # Paystack has already confirmed this exact reference as successful and
-    # its amount, currency, and phone have been checked above. Do not apply the
-    # local four-minute prompt timeout after that authoritative confirmation:
-    # it can race this verification and reject a payment approved just before
-    # the timeout.
-    license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
-    paid_until = datetime.fromisoformat(license_row["paid_until"]) if license_row["paid_until"] else now
-    trial_until = datetime.fromisoformat(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
-    paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
-    paid_at = str(result.get("paid_at") or subscription.stamp(now))[:40]
     mpesa_reference = str(result.get("receipt_number") or "").strip().upper()
-    if mpesa_reference:
-        receipt_owner = db.execute("SELECT reference FROM system_subscription_payments WHERE upper(mpesa_reference)=? AND status='success' AND reference<>? LIMIT 1", (mpesa_reference, reference)).fetchone()
-        if receipt_owner:
-            db.rollback()
-            return "failed", "This M-Pesa transaction is already counted for another system payment."
-    db.execute("UPDATE system_subscription SET paid_until=?,updated_at=? WHERE id=1", (subscription.stamp(paid_until), subscription.stamp(now)))
-    db.execute("UPDATE system_subscription_payments SET status='success',mpesa_reference=?,paid_at=?,message='System subscription active for 30 days',updated_at=? WHERE reference=?", (mpesa_reference, paid_at, subscription.stamp(now), reference))
-    db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','system.subscription.paid',?,?)", (reference, subscription.stamp(now)))
+    paid_at = str(result.get("paid_at") or "").strip()[:40]
+    # Follow the client payment path: save the verified receipt first, then
+    # apply the entitlement in its own short, idempotent transaction.
+    db.execute("UPDATE system_subscription_payments SET mpesa_reference=CASE WHEN ?<>'' THEN ? ELSE mpesa_reference END,paid_at=CASE WHEN ?<>'' THEN ? ELSE paid_at END WHERE reference=?", (mpesa_reference, mpesa_reference, paid_at, paid_at, reference))
     db.commit()
-    return "success", "System subscription active for 30 days"
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        current = db.execute("SELECT status,message FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
+        if current["status"] == "success":
+            db.commit()
+            return "success", "System subscription payment already verified"
+        current_timed_out = current["status"] == "failed" and str(current["message"] or "").startswith("Payment timed out after 4 minutes")
+        if current["status"] != "pending" and not current_timed_out:
+            db.commit()
+            return current["status"], current["message"] or "System subscription payment failed"
+        now = subscription.now()
+        license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
+        paid_until = local_time(license_row["paid_until"]) if license_row["paid_until"] else now
+        trial_until = local_time(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
+        paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
+        if mpesa_reference:
+            receipt_owner = db.execute("SELECT reference FROM system_subscription_payments WHERE upper(mpesa_reference)=? AND status='success' AND reference<>? LIMIT 1", (mpesa_reference, reference)).fetchone()
+            if receipt_owner:
+                db.rollback()
+                return "failed", "This M-Pesa transaction is already counted for another system payment."
+        db.execute("UPDATE system_subscription SET paid_until=?,updated_at=? WHERE id=1", (subscription.stamp(paid_until), subscription.stamp(now)))
+        db.execute("UPDATE system_subscription_payments SET status='success',message='System subscription active for 30 days',updated_at=? WHERE reference=?", (subscription.stamp(now), reference))
+        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','system.subscription.paid',?,?)", (reference, subscription.stamp(now)))
+        db.commit()
+        return "success", "System subscription active for 30 days"
+    except Exception:
+        db.rollback()
+        raise
 
 
 def reconcile_payment(db, reference, receipt, phone, amount_minor, sms_paid_at):
@@ -206,8 +216,8 @@ def reconcile_payment(db, reference, receipt, phone, amount_minor, sms_paid_at):
 
     now = subscription.now()
     license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
-    paid_until = datetime.fromisoformat(license_row["paid_until"]) if license_row["paid_until"] else now
-    trial_until = datetime.fromisoformat(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
+    paid_until = local_time(license_row["paid_until"]) if license_row["paid_until"] else now
+    trial_until = local_time(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
     paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
     paid_at = str(result.get("paid_at") or subscription.stamp(now))[:40]
     db.execute("UPDATE system_subscription SET paid_until=?,updated_at=? WHERE id=1", (subscription.stamp(paid_until), subscription.stamp(now)))
@@ -287,8 +297,8 @@ def recover_from_paystack(db, receipt, phone, amount_minor, sms_paid_at):
         return "already_used", "This Paystack transaction was already counted. No extra days were added."
 
     license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
-    paid_until = datetime.fromisoformat(license_row["paid_until"]) if license_row["paid_until"] else now
-    trial_until = datetime.fromisoformat(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
+    paid_until = local_time(license_row["paid_until"]) if license_row["paid_until"] else now
+    trial_until = local_time(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
     paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
     paid_at_value = str(transaction.get("paid_at") or subscription.stamp(now))[:40]
     if existing:
