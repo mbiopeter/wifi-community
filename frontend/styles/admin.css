@@ -256,6 +256,28 @@ body:has(.app-shell){overflow:hidden;background:#eff5f2}
 @media(max-width:900px){.analytics-chart-grid{grid-template-columns:1fr}.analytics-deep-chart{height:225px;min-height:225px}}
 @media(max-width:760px){.global-search{position:relative;top:auto;left:auto;transform:none;order:3;width:100%;max-width:none;margin:0}.topbar-left,.topbar-right{z-index:auto}.topbar{position:sticky}.page-content{padding:18px 14px}.analytics-status-panel{align-items:flex-start;flex-direction:column}}
 
+/* Header geometry follows the reference: breadcrumb, long search, compact tools. */
+.topbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,min(44vw,760px)) auto;justify-content:initial;column-gap:18px;min-height:54px;padding-inline:clamp(16px,1.25vw,24px);background:#fff}
+.topbar-left{min-width:0}.topbar-right{display:flex;align-items:center;justify-content:flex-end;gap:10px;white-space:nowrap}
+.global-search{position:relative;top:auto;left:auto;transform:none;width:100%;min-width:0;height:34px;margin:0;z-index:40}
+.topbar-help{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:7px;color:#77717f;text-decoration:none}.topbar-help:hover{border-color:#e8e3ef;color:#702bd1;background:#faf8fc}
+.topbar .avatar{width:34px;height:34px;color:#fff;background:#702bd1}
+.page-content{padding-right:clamp(10px,1vw,18px);padding-left:clamp(10px,1vw,18px)}
+@media(max-width:1000px){.topbar{grid-template-columns:minmax(0,1fr) minmax(300px,42vw) auto;column-gap:12px}.topbar .crumb span,.topbar .crumb b{display:none}}
+@media(max-width:850px){.topbar{grid-template-columns:minmax(145px,auto) minmax(210px,1fr) auto;column-gap:9px}.topbar-left .crumb{font-size:9px}}
+@media(max-width:760px){.topbar{display:flex;flex-wrap:wrap;gap:7px;padding:7px 12px}.global-search{position:relative;top:auto;left:auto;transform:none;order:3;width:100%;max-width:none;margin:0}.topbar-right{margin-left:auto}.page-content{padding:17px 11px 14px}}
+
+/* Refined system billing card with a focused violet payment surface. */
+.system-subscription-card{width:100%;padding:22px!important;border:1px solid #e4dced!important;border-radius:12px!important;background:#fff!important;box-shadow:0 8px 24px #38234f0b!important}
+.system-card-heading{align-items:center;margin-bottom:17px}.system-card-heading .eyebrow{color:#8050bb;font-size:8px;letter-spacing:.14em}.system-card-heading h2{margin:5px 0;color:#2a2432;font-size:17px;letter-spacing:-.025em}.system-card-heading p{color:#797281;font-size:10px;line-height:1.5}
+.system-status-badge,.system-status-badge.active{padding:6px 9px;border:1px solid #e5d8f2!important;border-radius:999px;color:#6423b6!important;background:#f6f0fb!important;font-size:8px;font-weight:800;letter-spacing:.06em}
+.system-status-badge.free{border-color:#e7e3eb;color:#706a78!important;background:#f8f7f9!important}.system-status-badge.expired{border-color:#eedbd9;color:#a74642!important;background:#fff6f5!important}
+.system-bank-card{isolation:isolate;min-height:155px;padding:18px 20px;border:1px solid #583b79;border-radius:11px;background:radial-gradient(ellipse at 89% 4%,#9a70c855 0,transparent 35%),linear-gradient(125deg,#241832 0%,#3a2453 56%,#5a347c 100%);box-shadow:0 10px 23px #37204e20}
+.system-bank-card:after{content:"";position:absolute;z-index:-1;right:-26px;bottom:-110px;width:220px;height:220px;border:1px solid #ffffff20;border-radius:50%;box-shadow:0 0 0 24px #ffffff08,0 0 0 48px #ffffff06;pointer-events:none}
+.bank-card-top{color:#e2d4ef;font-size:8px;font-weight:750;letter-spacing:.13em}.bank-card-top>svg{color:#d3b5ed}.bank-card-top span{gap:8px}.bank-card-amount{margin:23px 0 21px;color:#fff;font-size:30px;letter-spacing:-.045em;font-variant-numeric:tabular-nums}.bank-card-bottom{align-items:flex-end;color:#c7b7d4;font-size:8px;letter-spacing:.08em}.bank-card-bottom strong{color:#fff;font-size:10px;letter-spacing:0}.bank-card-chip{width:auto;height:auto;padding:6px 8px;border:1px solid #ffffff36;border-radius:5px;color:#f1e8f8;font-size:7px;font-weight:750;letter-spacing:.12em}
+.system-card-facts{gap:9px;margin:12px 0}.system-card-facts>div{gap:6px;padding:12px;border:1px solid #ece7f0;border-radius:8px;background:#fcfbfd}.system-card-facts span{color:#817a88;font-size:9px}.system-card-facts strong{color:#3b3441;font-size:10px;line-height:1.5}.system-card-facts .status-good{color:#702bd1!important}.system-phone-row{gap:8px}.system-phone-row button{min-width:190px}.system-key-hint,.system-lock-note,.system-pending-note{color:#77717f;font-size:9px}.system-dispute-trigger{color:#6423b6!important;border-color:#e3d6f1!important;background:#fff!important;font-size:9px}.system-subscription-card.is-locked{border-color:#d9c4ee!important;box-shadow:0 8px 26px #702bd114!important}
+@media(max-width:560px){.topbar{display:flex}.system-subscription-card{padding:16px!important}.system-card-heading{align-items:flex-start}.system-bank-card{min-height:145px;padding:16px}.bank-card-amount{font-size:26px}.system-phone-row button{min-width:0}.system-card-facts{grid-template-columns:1fr}}
+
 /* Screenshot-led billing workspace theme: white navigation and violet accents. */
 .app-shell{--admin-primary:#702bd1;--admin-canvas:#f6f7f9;--admin-line:#e5e7eb;--primary:#702bd1;--primary-foreground:#fff;--accent:#f1eaff;--accent-foreground:#5d20b4;--ring:#8b5add;background:#f6f7f9}
 .sidebar{width:244px;flex-basis:244px;padding:10px 10px 14px;color:#374151;background:#fff;border-right:1px solid #e7e8eb;box-shadow:none}

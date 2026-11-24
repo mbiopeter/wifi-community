@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/AdminApp.jsx": {
-    "mtime": 1795525482.4682581,
-    "seen": 1795525695.668128,
-    "ast_hash": "854808aa14214d51310b608d7af2a160",
+    "mtime": 1795527075.9937594,
+    "seen": 1795527143.259133,
+    "ast_hash": "6e4bccd34362e3cf63dbdfeac031b92e",
     "semantic_hash": ""
   },
   "frontend/components/admin/DataTable.jsx": {
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "frontend/lib/api.js": {
-    "mtime": 1795262107.7606544,
-    "seen": 1795262543.2483687,
-    "ast_hash": "34ed90b09b751f036ede41b0e9630dbf",
+    "mtime": 1795526890.36243,
+    "seen": 1795527143.259133,
+    "ast_hash": "5f4e25a6a01302550836061f5689e26e",
     "semantic_hash": ""
   },
   "frontend/next.config.mjs": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "routes/admin.py": {
-    "mtime": 1795524435.550055,
-    "seen": 1795524457.6738799,
-    "ast_hash": "c832b08d79c9968defdd4aee69aacdc5",
+    "mtime": 1795527001.987485,
+    "seen": 1795527143.259133,
+    "ast_hash": "a5ca48734d751ff82aa2e4cec52d8112",
     "semantic_hash": ""
   },
   "routes/customer.py": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/SystemSubscriptionCard.jsx": {
-    "mtime": 1795518014.4268494,
-    "seen": 1795518048.472983,
-    "ast_hash": "03339a7e903c4955963bf018c3dfd9ae",
+    "mtime": 1795527033.274496,
+    "seen": 1795527143.259133,
+    "ast_hash": "a9521211ad6faf5a61622545031ad836",
     "semantic_hash": ""
   },
   "services/system_subscription.py": {

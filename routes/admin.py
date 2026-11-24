@@ -130,7 +130,11 @@ def csrf_check():
         body = request.get_json(silent=True) or {}
         token = request.headers.get("X-CSRF-Token") or request.form.get("csrf") or body.get("csrf")
         is_api_login = request.endpoint == "admin.api_session" and request.method == "POST" and not session.get("admin_id")
-        if (not is_api_login and not session.get("admin_id")) or token != session.get("csrf"):
+        if (not is_api_login and not session.get("admin_id")):
+            abort(403)
+        if token != session.get("csrf"):
+            if request.endpoint == "admin.api_session" and request.method == "POST":
+                return jsonify(error="Your sign-in session expired. Please reload the page and try again."), 403
             abort(403)
 
 

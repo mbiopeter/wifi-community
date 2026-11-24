@@ -105,9 +105,9 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, onToast,
       <Badge className={`system-status-badge ${data?.status || "expired"}`}>{statusLabel}</Badge>
     </div>
     <div className="system-bank-card">
-      <div className="bank-card-top"><span><Wifi size={17}/> WI-FI SYSTEM</span><CreditCard size={21}/></div>
+      <div className="bank-card-top"><span><Wifi size={17}/> SYSTEM ACCESS</span><CreditCard size={21}/></div>
       <div className="bank-card-amount">KES {Number(data?.amount || 1000).toLocaleString()}</div>
-      <div className="bank-card-bottom"><span>{data?.status === "active" ? "ACCESS UNTIL" : data?.status === "free" ? "FREE ACCESS UNTIL" : "ACCESS EXPIRED"}<strong>{currentUntil ? dateTime(currentUntil) : "Pay to activate"}</strong></span><span className="bank-card-chip" aria-hidden="true"/></div>
+      <div className="bank-card-bottom"><span>{data?.status === "active" ? "ACCESS UNTIL" : data?.status === "free" ? "FREE ACCESS UNTIL" : "ACCESS EXPIRED"}<strong>{currentUntil ? dateTime(currentUntil) : "Pay to activate"}</strong></span><span className="bank-card-chip" aria-hidden="true">30-DAY PLAN</span></div>
     </div>
     <div className="system-card-facts">
       <div><span>Subscription countdown</span><strong>{data?.status === "expired" ? "Expired" : `${remainingDays}d ${remainingHours}h remaining`}</strong></div>
