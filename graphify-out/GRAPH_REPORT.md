@@ -1,13 +1,13 @@
 # Graph Report - WI-FI  (2026-11-24)
 
 ## Corpus Check
-- 49 files · ~27,231 words
+- 49 files · ~27,302 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 134 file(s) not represented in the graph (top: (none) 65, .body 61, .css 5)
 - WARNING: 134 of 195 files seen (69%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 393 nodes · 1007 edges · 24 communities (10 shown, 14 thin omitted)
+- 393 nodes · 1005 edges · 24 communities (10 shown, 14 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 15 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
@@ -48,10 +48,10 @@
   README.md → services/network.py
 - `test_expiry_supports_months_and_weeks()` --calls--> `expiry()`  [EXTRACTED]
   tests/test_core.py → services/subscription.py
-- `_system_subscription_status()` --calls--> `refresh_system_subscription_config()`  [EXTRACTED]
-  routes/admin.py → config.py
-- `_system_subscription_status()` --calls--> `now()`  [EXTRACTED]
-  routes/admin.py → services/subscription.py
+- `configured_app()` --uses--> `Config`  [INFERRED]
+  tests/test_payment_flow.py → config.py
+- `create_app()` --calls--> `get_network()`  [EXTRACTED]
+  app.py → services/network.py
 
 ## Import Cycles
 - None detected.
@@ -111,7 +111,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `connect` be split into smaller, more focused modules?**
   _Cohesion score 0.14747474747474748 - nodes in this community are weakly interconnected._
 - **Should `AdminApp.jsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07048008171603677 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06996935648621042 - nodes in this community are weakly interconnected._
 - **Should `customer.py` be split into smaller, more focused modules?**
   _Cohesion score 0.08531746031746032 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
