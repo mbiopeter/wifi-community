@@ -255,7 +255,7 @@ def api_system_subscription_payment(reference):
         current_app.logger.warning("System payment verification failed: %s", exc)
         return jsonify(error="Paystack could not be checked right now. Please try again."), 503
     except Exception:
-        current_app.logger.exception("Unexpected system payment verification failure")
+        current_app.logger.exception("Unexpected system payment verification failure for reference %s", reference)
         return jsonify(error="We could not check this payment right now. Please try again."), 503
     if status == "not_found":
         return jsonify(error=message), 404

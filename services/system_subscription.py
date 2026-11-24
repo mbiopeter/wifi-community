@@ -41,7 +41,7 @@ def _utc_time(value, assume_timezone):
     return parsed.astimezone(timezone.utc)
 
 
-def verify_payment(db, reference):
+def verify_payment(db, reference, transaction=None):
     refresh_system_subscription_config(current_app.config)
     subscription.expire_pending_payments(db)
     row = db.execute("SELECT * FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
@@ -55,18 +55,22 @@ def verify_payment(db, reference):
     key = current_app.config["SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY"]
     if not key:
         return "unconfigured", "System subscription Paystack credentials are not configured"
-    result = payment.verify(reference, secret_key=key)
+    # The signed charge.success webhook includes the authoritative transaction
+    # fields. Use its payload directly so a transient verify API failure cannot
+    # leave an already-paid system subscription stuck in polling.
+    result = transaction if transaction is not None else payment.verify(reference, secret_key=key)
     # A prompt can be approved after the local timeout. Paystack's
     # successful reference remains authoritative, so late confirmation must still
     # be able to recover this individual payment attempt.
     subscription.expire_pending_payments(db)
     row = db.execute("SELECT * FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
     timed_out = row["status"] == "failed" and str(row["message"] or "").startswith("Payment timed out after 4 minutes")
-    if row["status"] != "pending" and not (timed_out and result.get("status") == "success"):
+    paystack_succeeded = str(result.get("status", "")).lower() == "success"
+    if row["status"] != "pending" and not (timed_out and paystack_succeeded):
         return row["status"], row["message"] or "System subscription payment failed"
     if result.get("reference") != reference:
         return "failed", "Paystack reference did not match"
-    if result.get("status") != "success":
+    if not paystack_succeeded:
         if timed_out:
             return "failed", row["message"] or "Payment timed out after 4 minutes"
         state = str(result.get("status", "pending")).lower()

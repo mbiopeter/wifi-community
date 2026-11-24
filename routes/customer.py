@@ -401,7 +401,7 @@ def webhook():
     try:
         if system_payment:
             from services.system_subscription import verify_payment
-            status, message = verify_payment(db, ref)
+            status, message = verify_payment(db, ref, transaction=data)
             if status in ("failed", "cancelled", "abandoned", "expired"):
                 return "", 200
             if status != "success":

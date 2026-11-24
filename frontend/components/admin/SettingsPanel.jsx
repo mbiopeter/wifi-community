@@ -20,7 +20,7 @@ const TABLES = [
   ["admins", "Other administrator accounts", "Your current signed-in account is preserved."],
 ];
 
-export default function SettingsPanel({ data, save, systemAccess, csrf, refreshSystemAccess }) {
+export default function SettingsPanel({ data, save, systemAccess, csrf, refreshSystemAccess, onToast }) {
   const values = data.values || {};
   const [pending, setPending] = useState(null);
   const [confirmation, setConfirmation] = useState("");
@@ -88,7 +88,7 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
       </section>
 
       <div className="system-settings-column">
-        <SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess}/>
+        <SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} onToast={onToast}/>
       </div>
 
       <section className="panel settings-panel maintenance-panel">

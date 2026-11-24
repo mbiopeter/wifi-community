@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Clock3, CreditCard, LoaderCircle, ShieldCheck, Wifi } from "lucide-react";
+import { ArrowRight, Clock3, CreditCard, LoaderCircle, ShieldCheck, Wifi } from "lucide-react";
 import { adminApi } from "../../lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,18 +11,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 const dateTime = value => value ? new Intl.DateTimeFormat(undefined, { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Not paid yet";
 
-export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked = false }) {
+export default function SystemSubscriptionCard({ data, csrf, onRefresh, onToast, locked = false }) {
   const [clock, setClock] = useState(Date.now());
   const [phone, setPhone] = useState(data?.phone || "");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   const [reference, setReference] = useState("");
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputePhone, setDisputePhone] = useState(data?.phone || "");
   const [disputeText, setDisputeText] = useState("");
   const [disputeBusy, setDisputeBusy] = useState(false);
-  const [disputeError, setDisputeError] = useState("");
 
   useEffect(() => { if (data?.phone) setPhone(data.phone); }, [data?.phone]);
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
@@ -38,69 +35,60 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
       try {
         const result = await adminApi(`system-subscription/payment/${encodeURIComponent(paymentReference)}`);
         if ((result.payment_status === "success" && result.payment_reference === paymentReference) || (result.latest_payment?.reference === paymentReference && result.latest_payment.status === "success")) {
-          setMessage(result.payment_message || "Payment confirmed. System access is active for 30 days.");
+          onToast?.(result.payment_message || "Payment confirmed. System access is active for 30 days.", "success");
           setBusy(false); setReference(""); onRefresh?.(); return;
         }
         if (["failed", "cancelled", "abandoned", "expired"].includes(result.status)) {
-          setError(result.message || "System subscription payment failed."); setBusy(false); setReference(""); onRefresh?.(); return;
+          onToast?.(result.message || "System subscription payment failed.", "error"); setBusy(false); setReference(""); onRefresh?.(); return;
         }
-        if (result.message) setMessage(result.message);
         if (Date.now() < deadline) window.setTimeout(() => poll(), Math.min(5000, deadline - Date.now()));
         else if (!finalCheck) window.setTimeout(() => poll(true), 250);
-        else { setError(lastProblem || "We could not confirm this payment within 4 minutes. If M-Pesa confirmed it, paste the message below to reconfirm."); setBusy(false); setReference(""); onRefresh?.(); }
+        else { onToast?.(lastProblem || "We could not confirm this payment within 4 minutes. If M-Pesa confirmed it, paste the message below to reconfirm.", "error"); setBusy(false); setReference(""); onRefresh?.(); }
       } catch (pollError) {
         lastProblem = pollError.message || "Paystack verification is temporarily unavailable.";
         if (Date.now() < deadline) window.setTimeout(() => poll(), Math.min(5000, deadline - Date.now()));
         else if (!finalCheck) window.setTimeout(() => poll(true), 250);
-        else { setError(`${lastProblem} We could not confirm this payment within 4 minutes. If M-Pesa confirmed it, paste the message below to reconfirm.`); setBusy(false); setReference(""); onRefresh?.(); }
+        else { onToast?.(`${lastProblem} We could not confirm this payment within 4 minutes. If M-Pesa confirmed it, paste the message below to reconfirm.`, "error"); setBusy(false); setReference(""); onRefresh?.(); }
       }
     };
     window.setTimeout(poll, 0);
-  }, [onRefresh]);
+  }, [onRefresh, onToast]);
 
   useEffect(() => {
     const latest = data?.latest_payment;
     if (latest?.status === "pending" && latest.reference && latest.reference !== reference) {
-      setMessage(latest.message || "A system subscription prompt is awaiting approval.");
       monitorPayment(latest.reference);
     }
   }, [data?.latest_payment?.reference, data?.latest_payment?.status, reference, monitorPayment]);
 
-  useEffect(() => {
-    if (data?.latest_payment?.status === "success" && /could not confirm this payment/i.test(error)) {
-      setError("");
-      setMessage("Payment confirmed. System access is active for 30 days.");
-    }
-  }, [data?.latest_payment?.status, data?.latest_payment?.reference, error]);
-
   async function sendPrompt(event) {
     event.preventDefault();
-    setBusy(true); setError(""); setMessage(""); setReference("");
+    setBusy(true); setReference("");
     try {
       const started = await adminApi("system-subscription/charge", { method: "POST", csrf, body: JSON.stringify({ phone }) });
-      if (started.status === "failed") { setError(started.message || "System subscription payment failed after 4 minutes without confirmation."); setBusy(false); return; }
-      setMessage(started.message || "M-Pesa prompt sent. Approve it on your phone.");
+      if (started.status === "failed") { onToast?.(started.message || "System subscription payment failed after 4 minutes without confirmation.", "error"); setBusy(false); return; }
+      onToast?.(started.message || "M-Pesa prompt sent. Approve it on your phone.", "success");
       monitorPayment(started.reference);
     } catch (requestError) {
-      setError(requestError.message);
+      onToast?.(requestError.message, "error");
       setBusy(false);
     }
   }
 
   async function reconfirmPayment(event) {
     event.preventDefault();
-    setDisputeBusy(true); setDisputeError("");
+    setDisputeBusy(true);
     try {
       const result = await adminApi("system-subscription/reconcile", { method: "POST", csrf, body: JSON.stringify({ phone: disputePhone, message: disputeText, reference: data?.latest_payment?.reference || "" }) });
       if (result.payment_status === "already_used") {
-        setMessage(result.message || "This M-Pesa transaction has already been counted. No extra days were added.");
-        setError(""); setDisputeText(""); setDisputeOpen(false); onRefresh?.(); return;
+        onToast?.(result.message || "This M-Pesa transaction has already been counted. No extra days were added.", "success");
+        setDisputeText(""); setDisputeOpen(false); onRefresh?.(); return;
       }
       if (result.payment_status !== "success") throw new Error(result.message || "The payment could not be verified.");
-      setMessage(result.payment_message || "M-Pesa receipt verified. System access is active for 30 days.");
-      setError(""); setDisputeText(""); setDisputeOpen(false); onRefresh?.();
+      onToast?.(result.payment_message || "M-Pesa receipt verified. System access is active for 30 days.", "success");
+      setDisputeText(""); setDisputeOpen(false); onRefresh?.();
     } catch (reconcileError) {
-      setDisputeError(reconcileError.message);
+      onToast?.(reconcileError.message, "error");
     } finally {
       setDisputeBusy(false);
     }
@@ -129,9 +117,8 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
       <label htmlFor={locked ? "locked-system-phone" : "settings-system-phone"}>Phone number for the M-Pesa prompt</label>
       <div className="system-phone-row"><Input id={locked ? "locked-system-phone" : "settings-system-phone"} type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={phone} onChange={event => setPhone(event.target.value)} required/><Button className="button button-primary" disabled={busy || !data?.paystack_configured}>{busy ? <><LoaderCircle className="spin" size={15}/> Waiting for payment</> : <>Pay KES {Number(data?.amount || 1000).toLocaleString()} <ArrowRight size={15}/></>}</Button></div>
       {!data?.paystack_configured && <small className="system-key-hint">Add the separate SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY to the server .env to enable the prompt.</small>}
-      {message && <div className="notice success system-payment-message"><CheckCircle2 size={15}/>{message}{reference && <small>Reference {reference}</small>}</div>}
-      {error && <div className="notice error system-payment-message">{error}</div>}
-      <Button type="button" variant="outline" className="system-dispute-trigger" onClick={() => { setDisputeError(""); setDisputePhone(phone); setDisputeOpen(true); }}>Dispute or reconfirm a payment</Button>
+      {reference && <small className="system-payment-reference">Checking payment reference {reference}</small>}
+      <Button type="button" variant="outline" className="system-dispute-trigger" onClick={() => { setDisputePhone(phone); setDisputeOpen(true); }}>Dispute or reconfirm a payment</Button>
     </form>
     {locked && <div className="system-lock-note"><ShieldCheck size={16}/> Navigation remains available. System content unlocks after the payment is verified.</div>}
     {!locked && data?.latest_payment?.status === "pending" && <div className="system-pending-note"><Clock3 size={14}/> Latest system payment is waiting for M-Pesa approval.</div>}
@@ -144,7 +131,6 @@ export default function SystemSubscriptionCard({ data, csrf, onRefresh, locked =
           <label htmlFor={locked ? "locked-system-dispute-message" : "system-dispute-message"}>Full M-Pesa confirmation message</label>
           <textarea id={locked ? "locked-system-dispute-message" : "system-dispute-message"} value={disputeText} onChange={event => setDisputeText(event.target.value)} placeholder="e.g. ABC123XYZ9 Confirmed. KSH... sent to PAYSTACK PAYMENTS KENYA LIMITED..." rows={6} required/>
           <small>The mobile number and message are matched against Paystack. A successful verification activates the system subscription; the message alone never marks a payment as paid.</small>
-          {disputeError && <div className="notice error">{disputeError}</div>}
           <div className="system-dispute-actions"><Button type="button" variant="outline" onClick={() => setDisputeOpen(false)}>Cancel</Button><Button type="submit" disabled={disputeBusy || !disputePhone.trim() || !disputeText.trim()}>{disputeBusy ? <><LoaderCircle className="spin" size={15}/> Verifying payment</> : "Verify payment"}</Button></div>
         </form>
       </DialogContent>
