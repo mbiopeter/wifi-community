@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/AdminApp.jsx": {
-    "mtime": 1795527075.9937594,
-    "seen": 1795527143.259133,
-    "ast_hash": "6e4bccd34362e3cf63dbdfeac031b92e",
+    "mtime": 1795528026.1253614,
+    "seen": 1795528094.7372642,
+    "ast_hash": "f72872c09447c2f64ec009ed3a0ea018",
     "semantic_hash": ""
   },
   "frontend/components/admin/DataTable.jsx": {
@@ -324,9 +324,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/SettingsPanel.jsx": {
-    "mtime": 1795517906.902116,
-    "seen": 1795518048.472983,
-    "ast_hash": "2fb7d87ab45dbc39bafccd081abc2071",
+    "mtime": 1795527965.6547964,
+    "seen": 1795528094.7372642,
+    "ast_hash": "f6577d42866ce48f647ac7740d595919",
     "semantic_hash": ""
   },
   "frontend/components/admin/SystemSubscriptionCard.jsx": {

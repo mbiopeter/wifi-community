@@ -19,11 +19,13 @@ const TABLES = [
   ["system_subscription_payments", "System payment history", "Does not change the current subscription or free-period timer."],
   ["admins", "Other administrator accounts", "Your current signed-in account is preserved."],
 ];
+const SETTINGS_TABS = [["portal", "Portal details"], ["account", "Admin account"], ["billing", "System billing"], ["integrations", "Integrations"], ["maintenance", "Maintenance"]];
 
 export default function SettingsPanel({ data, save, systemAccess, csrf, refreshSystemAccess, onToast }) {
   const values = data.values || {};
   const [pending, setPending] = useState(null);
   const [confirmation, setConfirmation] = useState("");
+  const [activeTab, setActiveTab] = useState("portal");
 
   function prepare(operation, table = "") {
     setPending({ operation, table });
@@ -51,8 +53,12 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
   }
 
   return (
-    <div className="settings-layout">
-      <section className="panel settings-panel">
+    <div className="settings-workspace">
+      <nav className="settings-tabs" role="tablist" aria-label="Settings sections">
+        {SETTINGS_TABS.map(([key, label]) => <button type="button" role="tab" id={`settings-tab-${key}`} aria-selected={activeTab === key} aria-controls="settings-tab-panel" className={activeTab === key ? "active" : ""} key={key} onClick={() => setActiveTab(key)}>{label}</button>)}
+      </nav>
+      <div className="settings-tab-content" role="tabpanel" id="settings-tab-panel" aria-labelledby={`settings-tab-${activeTab}`}>
+      {activeTab === "portal" && <section className="panel settings-panel">
         <div className="panel-heading"><div><h2>Portal details</h2><p>Business identity and customer payment recovery.</p></div><span className="settings-symbol">⌘</span></div>
         <form className="form-grid" onSubmit={savePortal}>
           {[["business_name", "Business name"], ["wifi_name", "Wi-Fi network name"], ["support_phone", "Support phone"], ["support_email", "Support email"]].map(([name, label]) => (
@@ -61,9 +67,9 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
           <label className="settings-auto-resolve"><Input type="checkbox" name="auto_resolve" defaultChecked={values.auto_resolve === "1"}/><span><strong>Automatic payment recovery</strong><small>Show customers a claim form to match an M-Pesa receipt with a payment already verified by Paystack.</small></span></label>
           <Button className="button button-primary">Save portal settings</Button>
         </form>
-      </section>
+      </section>}
 
-      <section className="panel settings-panel">
+      {activeTab === "account" && <section className="panel settings-panel">
         <div className="panel-heading"><div><h2>Administrator login</h2><p>Update the username or set a new password for this account.</p></div><span className="settings-symbol">♙</span></div>
         <form className="form-grid" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); save("credentials", Object.fromEntries(["username", "current_password", "new_password", "confirm_password"].map(key => [key, fields.get(key)])), "Admin login updated"); event.currentTarget.reset(); }}>
           <label>Username<Input name="username" defaultValue={data.username} maxLength="80" required/></label>
@@ -73,9 +79,9 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
           <label>Confirm new password<Input name="confirm_password" type="password" minLength="10"/></label>
           <Button className="button button-primary">Update admin login</Button>
         </form>
-      </section>
+      </section>}
 
-      <section className="panel settings-panel">
+      {activeTab === "integrations" && <section className="panel settings-panel">
         <div className="panel-heading"><div><h2>Integrations &amp; service</h2><p>Current application configuration and connection status.</p></div><span className="settings-symbol">⌁</span></div>
         <div className="settings-list">
           <div><span>Payment provider</span><strong>Paystack M-Pesa · {data.payment_mode}</strong></div>
@@ -85,13 +91,11 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
           <div><span>Timezone</span><strong>Africa/Nairobi</strong></div>
         </div>
         <p className="settings-hint">Payment credentials and router connection details are managed in the server environment.</p>
-      </section>
+      </section>}
 
-      <div className="system-settings-column">
-        <SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} onToast={onToast}/>
-      </div>
+      {activeTab === "billing" && <div className="system-settings-column"><SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} onToast={onToast}/></div>}
 
-      <section className="panel settings-panel maintenance-panel">
+      {activeTab === "maintenance" && <section className="panel settings-panel maintenance-panel">
         <div className="panel-heading"><div><h2>System reset and database cleanup</h2><p>Remove selected table data, or clear all business data in one operation.</p></div><span className="settings-symbol">!</span></div>
         <div className="maintenance-warning"><strong>Permanent action</strong><span>Deleted records cannot be restored. The full reset preserves your current administrator account, system subscription timer, payment history, and environment configuration.</span></div>
         <div className="maintenance-table-list">
@@ -106,7 +110,8 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
           <Input id="maintenance-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" />
           <div><Button type="button" variant="secondary" className="button button-secondary" onClick={() => { setPending(null); setConfirmation(""); }}>Cancel</Button><Button type="submit" variant="destructive" className="button button-danger" disabled={confirmation !== (pending.operation === "reset_all" ? "RESET ALL DATA" : `CLEAR ${pending.table}`)}>Confirm deletion</Button></div>
         </form>}
-      </section>
+      </section>}
+      </div>
     </div>
   );
 }
