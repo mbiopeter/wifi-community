@@ -100,10 +100,11 @@ def verify_payment(db, reference, transaction=None):
             return "failed", "Verified phone number is invalid"
 
     mpesa_reference = str(result.get("receipt_number") or "").strip().upper()
+    provider_reference = str(result.get("id") or "").strip()
     paid_at = str(result.get("paid_at") or "").strip()[:40]
     # Follow the client payment path: save the verified receipt first, then
     # apply the entitlement in its own short, idempotent transaction.
-    db.execute("UPDATE system_subscription_payments SET mpesa_reference=CASE WHEN ?<>'' THEN ? ELSE mpesa_reference END,paid_at=CASE WHEN ?<>'' THEN ? ELSE paid_at END WHERE reference=?", (mpesa_reference, mpesa_reference, paid_at, paid_at, reference))
+    db.execute("UPDATE system_subscription_payments SET provider_reference=CASE WHEN ?<>'' THEN ? ELSE provider_reference END,mpesa_reference=CASE WHEN ?<>'' THEN ? ELSE mpesa_reference END,paid_at=CASE WHEN ?<>'' THEN ? ELSE paid_at END WHERE reference=?", (provider_reference, provider_reference, mpesa_reference, mpesa_reference, paid_at, paid_at, reference))
     db.commit()
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -120,11 +121,11 @@ def verify_payment(db, reference, transaction=None):
         paid_until = local_time(license_row["paid_until"]) if license_row["paid_until"] else now
         trial_until = local_time(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
         paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
-        if mpesa_reference:
-            receipt_owner = db.execute("SELECT reference FROM system_subscription_payments WHERE upper(mpesa_reference)=? AND status='success' AND reference<>? LIMIT 1", (mpesa_reference, reference)).fetchone()
-            if receipt_owner:
+        if provider_reference:
+            transaction_owner = db.execute("SELECT reference FROM system_subscription_payments WHERE provider_reference=? AND status='success' AND reference<>? LIMIT 1", (provider_reference, reference)).fetchone()
+            if transaction_owner:
                 db.rollback()
-                return "failed", "This M-Pesa transaction is already counted for another system payment."
+                return "failed", "This Paystack transaction has already been counted for another system payment."
         db.execute("UPDATE system_subscription SET paid_until=?,updated_at=? WHERE id=1", (subscription.stamp(paid_until), subscription.stamp(now)))
         db.execute("UPDATE system_subscription_payments SET status='success',message='System subscription active for 30 days',updated_at=? WHERE reference=?", (subscription.stamp(now), reference))
         db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','system.subscription.paid',?,?)", (reference, subscription.stamp(now)))
@@ -209,10 +210,11 @@ def reconcile_payment(db, reference, receipt, phone, amount_minor, sms_paid_at):
     if current["status"] not in ("pending", "failed"):
         db.rollback()
         return current["status"], current["message"] or "This system payment cannot be reconciled"
-    duplicate = db.execute("SELECT reference FROM system_subscription_payments WHERE mpesa_reference=? AND status='success' AND reference<>? LIMIT 1", (receipt, reference)).fetchone()
+    provider_reference = str(result.get("id") or "").strip()
+    duplicate = db.execute("SELECT reference FROM system_subscription_payments WHERE provider_reference=? AND status='success' AND reference<>? LIMIT 1", (provider_reference, reference)).fetchone() if provider_reference else None
     if duplicate:
         db.rollback()
-        return "failed", "This M-Pesa receipt is already linked to another system payment."
+        return "failed", "This Paystack transaction is already linked to another system payment."
 
     now = subscription.now()
     license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
@@ -221,7 +223,7 @@ def reconcile_payment(db, reference, receipt, phone, amount_minor, sms_paid_at):
     paid_until = max(now, paid_until, trial_until) + timedelta(days=30)
     paid_at = str(result.get("paid_at") or subscription.stamp(now))[:40]
     db.execute("UPDATE system_subscription SET paid_until=?,updated_at=? WHERE id=1", (subscription.stamp(paid_until), subscription.stamp(now)))
-    db.execute("UPDATE system_subscription_payments SET status='success',mpesa_reference=?,paid_at=?,message='M-Pesa receipt verified; system access extended for 30 days',updated_at=? WHERE reference=?", (receipt, paid_at, subscription.stamp(now), reference))
+    db.execute("UPDATE system_subscription_payments SET status='success',provider_reference=CASE WHEN ?<>'' THEN ? ELSE provider_reference END,mpesa_reference=?,paid_at=?,message='M-Pesa receipt verified; system access extended for 30 days',updated_at=? WHERE reference=?", (provider_reference, provider_reference, receipt, paid_at, subscription.stamp(now), reference))
     db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','system.subscription.reconciled',?,?)", (reference, subscription.stamp(now)))
     db.commit()
     return "success", "M-Pesa receipt verified. System access is active for 30 days."
