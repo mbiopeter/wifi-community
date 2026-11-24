@@ -1,7 +1,7 @@
-# Graph Report - WI-FI  (2026-11-23)
+# Graph Report - WI-FI  (2026-11-24)
 
 ## Corpus Check
-- 47 files · ~26,254 words
+- 47 files · ~26,276 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 134 file(s) not represented in the graph (top: (none) 65, .body 61, .css 5)
 - WARNING: 134 of 192 files seen (70%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -39,24 +39,24 @@
 2. `stamp()` - 27 edges
 3. `Portal()` - 24 edges
 4. `login_required()` - 18 edges
-5. `now()` - 17 edges
-6. `Button()` - 17 edges
+5. `Button()` - 17 edges
+6. `now()` - 17 edges
 7. `SystemSubscriptionCard()` - 16 edges
 8. `AdminApp()` - 15 edges
 9. `react` - 15 edges
 10. `Wi-Fi Subscription and Hotspot Management` - 15 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Captive portal and router` --references--> `MockNetwork`  [INFERRED]
-  README.md → services/network.py
 - `Captive portal and router` --references--> `RouterOSNetwork`  [INFERRED]
+  README.md → services/network.py
+- `Captive portal and router` --references--> `MockNetwork`  [INFERRED]
   README.md → services/network.py
 - `test_expiry_supports_months_and_weeks()` --calls--> `expiry()`  [EXTRACTED]
   tests/test_core.py → services/subscription.py
-- `_system_subscription_status()` --calls--> `refresh_system_subscription_config()`  [EXTRACTED]
-  routes/admin.py → config.py
-- `_system_subscription_status()` --calls--> `now()`  [EXTRACTED]
-  routes/admin.py → services/subscription.py
+- `api_system_subscription()` --calls--> `verify_payment()`  [EXTRACTED]
+  routes/admin.py → services/system_subscription.py
+- `api_system_subscription_payment()` --calls--> `verify_payment()`  [EXTRACTED]
+  routes/admin.py → services/system_subscription.py
 
 ## Import Cycles
 - None detected.
