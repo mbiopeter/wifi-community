@@ -17,11 +17,9 @@
   "15": "admin.js",
   "16": "run.ps1",
   "17": "postcss.config.mjs",
-  "18": "devDependencies",
+  "18": "get",
   "19": "test_core.py",
-  "20": "get",
-  "21": "post",
-  "22": "scripts",
+  "20": "post",
   "23": "before_request",
   "24": "frontend/AGENTS.md",
   "31": "before_request"
