@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRight, BadgeCheck, Check, Copy, KeyRound, LoaderCircle, ShieldCheck, Wifi } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, Check, Clock3, Copy, KeyRound, LoaderCircle, ShieldCheck, Smartphone, Wifi } from "lucide-react";
 import { request } from "../../lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -176,15 +176,16 @@ export default function Portal() {
             {!packagesLoading && packages.map(plan => (
               <Card className="plan" key={plan.id}>
                 <CardHeader className="plan-header">
+                  <div className="plan-heading"><span className="plan-icon"><Wifi size={17}/></span><Badge variant="outline" className="plan-pass-label">WI-FI PASS</Badge></div>
                   <CardTitle className="plan-title">{plan.name}</CardTitle>
                   <CardDescription>{plan.description || "Reliable internet access for your devices."}</CardDescription>
                 </CardHeader>
                 <CardContent className="plan-content">
-                  <div className="price"><small>KES</small> {Number(plan.price).toLocaleString()}</div>
-                  <div className="details"><span>{plan.duration_value} {plan.duration_unit}</span><span>Up to {plan.max_devices} device{plan.max_devices !== 1 ? "s" : ""}</span></div>
+                  <div className="price-block"><div className="price"><small>KES</small> {Number(plan.price).toLocaleString()}</div><span className="price-caption">one-time payment</span></div>
+                  <div className="plan-includes"><span><Clock3 size={15}/><span><small>VALID FOR</small><strong>{plan.duration_value} {plan.duration_unit}</strong></span></span><span><Smartphone size={15}/><span><small>DEVICES</small><strong>Up to {plan.max_devices}</strong></span></span></div>
                 </CardContent>
                 <CardFooter className="plan-footer">
-                  <Button className="choose" onClick={() => choosePlan(plan)}>Choose plan <ArrowRight size={16} /></Button>
+                  <Button className="choose" onClick={() => choosePlan(plan)}>Get connected <ArrowRight size={16} /></Button>
                 </CardFooter>
               </Card>
             ))}

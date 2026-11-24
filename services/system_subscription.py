@@ -98,12 +98,11 @@ def verify_payment(db, reference):
         db.commit()
         return current["status"], current["message"] or "System subscription payment failed"
     now = subscription.now()
-    is_overdue = current["created_at"] <= subscription.stamp(now - timedelta(minutes=4))
-    if is_overdue and current["status"] == "pending":
-        message = "Payment timed out after 4 minutes"
-        db.execute("UPDATE system_subscription_payments SET status='failed',message=?,updated_at=? WHERE reference=? AND status='pending'", (message, subscription.stamp(now), reference))
-        db.commit()
-        return "failed", message
+    # Paystack has already confirmed this exact reference as successful and
+    # its amount, currency, and phone have been checked above. Do not apply the
+    # local four-minute prompt timeout after that authoritative confirmation:
+    # it can race this verification and reject a payment approved just before
+    # the timeout.
     license_row = db.execute("SELECT installed_at,paid_until FROM system_subscription WHERE id=1").fetchone()
     paid_until = datetime.fromisoformat(license_row["paid_until"]) if license_row["paid_until"] else now
     trial_until = datetime.fromisoformat(license_row["installed_at"]) + timedelta(days=current_app.config["SYSTEM_FREE_DAYS"])
