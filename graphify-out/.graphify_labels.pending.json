@@ -1,8 +1,9 @@
 {
   "0": "customer.py",
   "1": "connect",
+  "2": "test_core.py",
   "3": "DashboardAnalytics.jsx",
-  "4": "payment.py",
+  "4": "customer.py",
   "5": "package.json",
   "6": "components.json",
   "7": "Wi-Fi Subscription and Hotspot Management",
@@ -16,10 +17,10 @@
   "15": "admin.js",
   "16": "run.ps1",
   "17": "postcss.config.mjs",
-  "18": "get",
+  "18": "before_request",
+  "19": "get",
   "20": "post",
-  "23": "before_request",
+  "21": "admin/layout.jsx",
   "24": "frontend/AGENTS.md",
-  "26": "AdminApp.jsx",
-  "31": "before_request"
+  "26": "Portal.jsx"
 }

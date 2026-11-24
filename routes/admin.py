@@ -446,8 +446,7 @@ def api_list(resource):
         "expenses": "SELECT * FROM expenses ORDER BY expense_date DESC,id DESC",
     }
     if resource == "customers":
-        q = "%" + request.args.get("q", "").strip() + "%"
-        rows = db.execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c WHERE c.phone LIKE ? OR c.full_name LIKE ? ORDER BY c.id DESC LIMIT 500", (q, q)).fetchall()
+        rows = db.execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c ORDER BY c.id DESC LIMIT 500").fetchall()
         return jsonify([dict(row) for row in rows])
     if resource == "vouchers":
         rows = db.execute("SELECT r.id,r.code,r.status code_status,r.created_at,r.expires_at,r.last_used_at,s.id subscription_id,s.status subscription_status,s.package_name,s.price,c.phone FROM reconnection_codes r JOIN subscriptions s ON s.id=r.subscription_id JOIN customers c ON c.id=r.customer_id ORDER BY r.id DESC LIMIT 1000").fetchall()
@@ -467,7 +466,15 @@ def api_list(resource):
     if resource == "settings":
         values = {row["key"]: row["value"] for row in db.execute("SELECT key,value FROM settings").fetchall()}
         admin = db.execute("SELECT username FROM admins WHERE id=?", (session["admin_id"],)).fetchone()
-        return jsonify(values=values, username=admin["username"] if admin else "", network_mode=current_app.config["NETWORK_MODE"], payment_mode=current_app.config["PAYMENT_MODE"], paystack_configured=bool(current_app.config["PAYSTACK_SECRET_KEY"]))
+        package_secret = values.get("package_paystack_secret_key", "")
+        package_public_key = values.get("package_paystack_public_key", "")
+        package_webhook_secret = values.get("package_paystack_webhook_secret", "")
+        router_password = values.get("router_password", "")
+        values.pop("package_paystack_secret_key", None)
+        values.pop("package_paystack_public_key", None)
+        values.pop("package_paystack_webhook_secret", None)
+        values.pop("router_password", None)
+        return jsonify(values=values, username=admin["username"] if admin else "", network_mode=current_app.config["NETWORK_MODE"], payment_mode=current_app.config["PAYMENT_MODE"], paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_override=bool(package_secret), package_paystack_public_configured=bool(package_public_key or current_app.config["PAYSTACK_PUBLIC_KEY"]), package_paystack_public_override=bool(package_public_key), package_paystack_webhook_override=bool(package_webhook_secret), router_password_configured=bool(router_password), router_mode=values.get("router_mode", current_app.config["NETWORK_MODE"]))
     if resource == "subscriptions":
         rows = db.execute(queries[resource]).fetchall()
         customers = db.execute("SELECT id,phone FROM customers WHERE active=1 ORDER BY id DESC").fetchall()
@@ -604,9 +611,27 @@ def api_save(resource):
             db.rollback(); return jsonify(error="Choose an active customer and package"), 400
     elif resource == "settings":
         for key in ("business_name", "wifi_name", "support_phone", "support_email"):
-            value = str(body.get(key, "")).strip()[:160]
-            db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
-        db.execute("INSERT INTO settings(key,value) VALUES('auto_resolve',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("1" if str(body.get("auto_resolve", "0")) == "1" else "0",))
+            if key in body:
+                value = str(body.get(key, "")).strip()[:160]
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        if "auto_resolve" in body:
+            db.execute("INSERT INTO settings(key,value) VALUES('auto_resolve',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("1" if str(body.get("auto_resolve", "0")) == "1" else "0",))
+        secret = str(body.get("package_paystack_secret_key", "")).strip()
+        if secret:
+            db.execute("INSERT INTO settings(key,value) VALUES('package_paystack_secret_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (secret[:240],))
+        public_key = str(body.get("package_paystack_public_key", "")).strip()
+        if public_key:
+            db.execute("INSERT INTO settings(key,value) VALUES('package_paystack_public_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (public_key[:240],))
+        package_webhook_secret = str(body.get("package_paystack_webhook_secret", "")).strip()
+        if package_webhook_secret:
+            db.execute("INSERT INTO settings(key,value) VALUES('package_paystack_webhook_secret',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (package_webhook_secret[:240],))
+        for key in ("router_mode", "router_host", "router_port", "router_username", "router_api_ssl"):
+            if key in body:
+                value = str(body.get(key, "")).strip()[:160]
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        router_password = str(body.get("router_password", "")).strip()
+        if router_password:
+            db.execute("INSERT INTO settings(key,value) VALUES('router_password',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (router_password[:240],))
         db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','settings.updated','Business, support, and payment recovery settings',?)", (subscription.stamp(),))
     elif resource == "maintenance":
         operation = body.get("operation")
@@ -748,8 +773,7 @@ def payments():
 @bp.get("/customers")
 @login_required
 def customers():
-    q = "%" + request.args.get("q", "").strip() + "%"
-    rows = connect().execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c WHERE c.phone LIKE ? OR c.full_name LIKE ? ORDER BY c.id DESC LIMIT 500", (q, q)).fetchall()
+    rows = connect().execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c ORDER BY c.id DESC LIMIT 500").fetchall()
     return render_template("admin/customers.html", customers=rows)
 
 

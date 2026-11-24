@@ -20,16 +20,6 @@ def create_app():
     production = __import__("os").getenv("APP_ENV", "development") == "production"
     if production and (app.config["SECRET_KEY"] == "dev-only-change-me" or len(app.config["SECRET_KEY"]) < 32):
         raise RuntimeError("Production requires APP_SECRET_KEY with at least 32 characters")
-    if app.config["PAYMENT_MODE"] == "live" and not app.config["PAYSTACK_SECRET_KEY"].startswith("sk_live_"):
-        if production:
-            raise RuntimeError("Live mode requires a Paystack live secret key (sk_live_…)")
-        app.config["PAYMENT_MODE"] = "test"
-        app.logger.warning(
-            "PAYMENT_MODE=live was requested without a Paystack live secret key; "
-            "using test payment mode for this development run."
-        )
-    if production and (not app.config["PAYSTACK_SECRET_KEY"] or not app.config["PAYSTACK_WEBHOOK_SECRET"]):
-        raise RuntimeError("Production payments require PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET")
     if production and app.config["NETWORK_MODE"] == "mock":
         raise RuntimeError("Mock network authorization is forbidden in production; configure and test a real router adapter")
     init_db(app)
@@ -47,6 +37,19 @@ def create_app():
         for key, value in (("wifi_name", app.config["WIFI_NAME"]), ("support_phone", app.config["SUPPORT_PHONE"]), ("support_email", app.config["SUPPORT_EMAIL"]), ("auto_resolve", "0")):
             db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, value))
         db.commit()
+        if production:
+            saved = {row["key"]: row["value"] for row in db.execute("SELECT key,value FROM settings WHERE key IN ('package_paystack_secret_key','package_paystack_webhook_secret')").fetchall()}
+            effective_package_key = saved.get("package_paystack_secret_key") or app.config["PAYSTACK_SECRET_KEY"]
+            if app.config["PAYMENT_MODE"] == "live" and not effective_package_key.startswith("sk_live_"):
+                raise RuntimeError("Live mode requires a Paystack live secret key (sk_live_…)")
+            if not effective_package_key or not (saved.get("package_paystack_webhook_secret") or app.config["PAYSTACK_WEBHOOK_SECRET"]):
+                raise RuntimeError("Production payments require package Paystack secret and webhook credentials in Settings or the server environment")
+        elif app.config["PAYMENT_MODE"] == "live":
+            saved_key = db.execute("SELECT value FROM settings WHERE key='package_paystack_secret_key'").fetchone()
+            effective_key = (saved_key["value"] if saved_key else "") or app.config["PAYSTACK_SECRET_KEY"]
+            if not effective_key.startswith("sk_live_"):
+                app.config["PAYMENT_MODE"] = "test"
+                app.logger.warning("PAYMENT_MODE=live was requested without a Paystack live secret key; using test payment mode for this development run.")
     log_dir = app.root_path + "/logs"
     import os
     os.makedirs(log_dir, exist_ok=True)

@@ -19,7 +19,7 @@ const TABLES = [
   ["system_subscription_payments", "System payment history", "Does not change the current subscription or free-period timer."],
   ["admins", "Other administrator accounts", "Your current signed-in account is preserved."],
 ];
-const SETTINGS_TABS = [["portal", "Portal details"], ["account", "Admin account"], ["billing", "System billing"], ["integrations", "Integrations"], ["maintenance", "Maintenance"]];
+const SETTINGS_TABS = [["portal", "Portal details"], ["account", "Admin account"], ["payments", "Package payments"], ["router", "Router setup"], ["billing", "System billing"], ["integrations", "Integrations"], ["maintenance", "Maintenance"]];
 
 export default function SettingsPanel({ data, save, systemAccess, csrf, refreshSystemAccess, onToast }) {
   const values = data.values || {};
@@ -87,11 +87,29 @@ export default function SettingsPanel({ data, save, systemAccess, csrf, refreshS
           <div><span>Payment provider</span><strong>Paystack M-Pesa · {data.payment_mode}</strong></div>
           <div><span>Secret key</span><strong className={`status-text ${data.paystack_configured ? "status-good" : "status-warn"}`}>{data.paystack_configured ? "Configured" : "Missing"}</strong></div>
           <div><span>Network mode</span><strong>{data.network_mode}{data.network_mode === "mock" ? " · development only" : ""}</strong></div>
-          <div><span>Router integration</span><strong>Not configured</strong></div>
+          <div><span>Router integration</span><strong>{values.router_host ? `${values.router_mode || data.network_mode} · ${values.router_host}` : "Not configured"}</strong></div>
           <div><span>Timezone</span><strong>Africa/Nairobi</strong></div>
         </div>
-        <p className="settings-hint">Payment credentials and router connection details are managed in the server environment.</p>
+        <p className="settings-hint">System subscription Paystack credentials remain in the server environment.</p>
       </section>}
+
+      {activeTab === "payments" && <section className="panel settings-panel">
+        <div className="panel-heading"><div><h2>Package payment credentials</h2><p>Credentials used when customers buy Wi-Fi packages.</p></div><span className="settings-symbol">$</span></div>
+        <form className="form-grid" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); save("settings", { package_paystack_secret_key: fields.get("package_paystack_secret_key"), package_paystack_public_key: fields.get("package_paystack_public_key"), package_paystack_webhook_secret: fields.get("package_paystack_webhook_secret") }, "Package payment settings saved"); event.currentTarget.reset(); }}>
+          <div className="settings-list">
+            <div><span>Secret key</span><strong className={`status-text ${data.package_paystack_configured ? "status-good" : "status-warn"}`}>{data.package_paystack_override ? "Settings override" : data.package_paystack_configured ? "Server environment fallback" : "Not configured"}</strong></div>
+            <div><span>Public key</span><strong className={data.package_paystack_public_configured ? "status-good" : "status-warn"}>{data.package_paystack_public_override ? "Settings override" : data.package_paystack_public_configured ? "Server environment fallback" : "Not configured"}</strong></div>
+            <div><span>System subscription keys</span><strong>Server environment only</strong></div>
+          </div>
+          <label>Paystack secret key<Input name="package_paystack_secret_key" type="password" autoComplete="new-password" placeholder={data.package_paystack_override ? "Saved · leave blank to keep" : data.paystack_configured ? "Using PAYSTACK_SECRET_KEY from environment" : "sk_test_…"}/></label>
+          <label>Paystack public key<Input name="package_paystack_public_key" type="password" autoComplete="new-password" placeholder={data.package_paystack_public_override ? "Saved · leave blank to keep" : data.package_paystack_public_configured ? "Using PAYSTACK_PUBLIC_KEY from environment" : "pk_test_…"}/></label>
+          <label>Paystack webhook secret<Input name="package_paystack_webhook_secret" type="password" autoComplete="new-password" placeholder={data.package_paystack_webhook_override ? "Saved · leave blank to keep" : "Using PAYSTACK_WEBHOOK_SECRET from environment"}/></label>
+          <p className="settings-hint">Credentials are stored on this server and never shown again. Leave blank to keep saved values; without an override, each key falls back to its matching environment variable. System subscription keys remain in the environment.</p>
+          <Button className="button button-primary">Save package payment settings</Button>
+        </form>
+      </section>}
+
+      {activeTab === "router" && <section className="panel settings-panel"><div className="panel-heading"><div><h2>Router connection</h2><p>Save the RouterOS connection details for this Wi-Fi installation.</p></div><span className="settings-symbol">⌁</span></div><form className="form-grid" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); save("settings", { router_mode: fields.get("router_mode"), router_host: fields.get("router_host"), router_port: fields.get("router_port"), router_username: fields.get("router_username"), router_password: fields.get("router_password"), router_api_ssl: fields.get("router_api_ssl") ? "1" : "0" }, "Router settings saved"); event.currentTarget.reset(); }}><label>Router type<select name="router_mode" defaultValue={values.router_mode || "mikrotik"}><option value="mikrotik">MikroTik RouterOS</option></select></label><label>Router address<input name="router_host" defaultValue={values.router_host || ""} placeholder="192.168.88.1" required/></label><label>API port<input name="router_port" type="number" min="1" max="65535" defaultValue={values.router_port || "8728"} required/></label><label>API username<input name="router_username" defaultValue={values.router_username || ""} autoComplete="username" required/></label><label>API password<input name="router_password" type="password" autoComplete="new-password" placeholder={data.router_password_configured ? "Saved · leave blank to keep" : "Router API password"}/></label><label className="settings-auto-resolve"><input type="checkbox" name="router_api_ssl" defaultChecked={values.router_api_ssl === "1"}/><span><strong>Use encrypted API connection</strong><small>Enable RouterOS API over TLS.</small></span></label><p className="settings-hint">Connection details are saved privately on this server. The current RouterOS adapter is not enabled until its connection support is installed and verified.</p><Button className="button button-primary">Save router settings</Button></form></section>}
 
       {activeTab === "billing" && <div className="system-settings-column"><SystemSubscriptionCard data={systemAccess} csrf={csrf} onRefresh={refreshSystemAccess} onToast={onToast}/></div>}
 

@@ -374,7 +374,8 @@ def webhook():
     if system_payment:
         secret = current_app.config["SYSTEM_SUBSCRIPTION_PAYSTACK_WEBHOOK_SECRET"] or current_app.config["SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY"]
     else:
-        secret = current_app.config["PAYSTACK_WEBHOOK_SECRET"] or current_app.config["PAYSTACK_SECRET_KEY"]
+        package_secrets = {row["key"]: row["value"] for row in connect().execute("SELECT key,value FROM settings WHERE key IN ('package_paystack_secret_key','package_paystack_webhook_secret')").fetchall()}
+        secret = package_secrets.get("package_paystack_webhook_secret") or current_app.config["PAYSTACK_WEBHOOK_SECRET"] or package_secrets.get("package_paystack_secret_key") or current_app.config["PAYSTACK_SECRET_KEY"]
     # Supports current versioned v1:key-id:hex format and legacy SHA-512 header.
     valid = False
     legacy = hmac.new(secret.encode(), raw, hashlib.sha512).hexdigest() if secret else ""

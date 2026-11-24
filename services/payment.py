@@ -1,6 +1,7 @@
 """Paystack Charge and transaction verification client."""
 import requests
 from flask import current_app
+from database import connect
 
 
 class PaystackError(RuntimeError):
@@ -10,7 +11,13 @@ class PaystackError(RuntimeError):
 
 
 def request(method, path, *, secret_key=None, **kwargs):
-    key = secret_key if secret_key is not None else current_app.config["PAYSTACK_SECRET_KEY"]
+    if secret_key is None:
+        row = connect().execute(
+            "SELECT value FROM settings WHERE key='package_paystack_secret_key'"
+        ).fetchone()
+        key = (row["value"].strip() if row and row["value"] else "") or current_app.config["PAYSTACK_SECRET_KEY"]
+    else:
+        key = secret_key
     if not key:
         raise PaystackError("PAYSTACK_SECRET_KEY is not configured")
     try:
