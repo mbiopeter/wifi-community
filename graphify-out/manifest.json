@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "app.py": {
-    "mtime": 1795620607.1353867,
-    "seen": 1795621729.7951903,
-    "ast_hash": "2751bd13f9797f598344a91ecefbe525",
+    "mtime": 1795621811.2893002,
+    "seen": 1795627357.2620933,
+    "ast_hash": "ed94f273968637331fac5f0f8a8db31c",
     "semantic_hash": ""
   },
   "config.py": {
@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "database.py": {
-    "mtime": 1795620688.2406204,
-    "seen": 1795621729.7951903,
-    "ast_hash": "651c6eb4a8a9d3ba470f88c91c378801",
+    "mtime": 1795627769.2984219,
+    "seen": 1795627791.408703,
+    "ast_hash": "11983129b811c9a686049a31f8a5b4a7",
     "semantic_hash": ""
   },
   "expiry_worker.py": {
@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/AdminApp.jsx": {
-    "mtime": 1795621224.9887614,
-    "seen": 1795621729.7951903,
-    "ast_hash": "0af2b6766246be49cf1c79d6dc46b0d4",
+    "mtime": 1795626989.6630867,
+    "seen": 1795627357.2620933,
+    "ast_hash": "c89f936ffd86c11117684d1f57b910f7",
     "semantic_hash": ""
   },
   "frontend/components/admin/DataTable.jsx": {
@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "frontend/components/customer/Portal.jsx": {
-    "mtime": 1795620607.197887,
-    "seen": 1795621729.7951903,
-    "ast_hash": "b1ab9f37bed4b807e6e0776c66ec40e9",
+    "mtime": 1795621811.2893002,
+    "seen": 1795627357.2620933,
+    "ast_hash": "c7873160c5e50ece4d8f60449735f123",
     "semantic_hash": ""
   },
   "frontend/lib/api.js": {
@@ -96,15 +96,15 @@
     "semantic_hash": ""
   },
   "routes/admin.py": {
-    "mtime": 1795621183.8542078,
-    "seen": 1795621729.7951903,
-    "ast_hash": "ca036564338e977fed1a4820986f00ef",
+    "mtime": 1795626946.5346048,
+    "seen": 1795627357.2620933,
+    "ast_hash": "8280a81a3831aac357bb086fb78eee02",
     "semantic_hash": ""
   },
   "routes/customer.py": {
-    "mtime": 1795620607.2291408,
-    "seen": 1795621729.7951903,
-    "ast_hash": "a12c3e62d88599b2f577666e2ef8f4bb",
+    "mtime": 1795621811.2893002,
+    "seen": 1795627357.2620933,
+    "ast_hash": "0bb1fd29d97b09f58c133fe756d2e576",
     "semantic_hash": ""
   },
   "services/__init__.py": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "services/network.py": {
-    "mtime": 1795620607.2291408,
-    "seen": 1795621729.7951903,
-    "ast_hash": "6b1baa45b6fc325c497e890f3f53347a",
+    "mtime": 1795621811.304926,
+    "seen": 1795627357.2620933,
+    "ast_hash": "c3d3f2f3d9dd79382ed414faf4338d99",
     "semantic_hash": ""
   },
   "services/payment.py": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "services/subscription.py": {
-    "mtime": 1795620607.2291408,
-    "seen": 1795621729.7951903,
-    "ast_hash": "86b4c9ab17652b89da23159a12b2a5c1",
+    "mtime": 1795621811.304926,
+    "seen": 1795627357.2620933,
+    "ast_hash": "3317bf469c6c53ac79f203d1bf91b57c",
     "semantic_hash": ""
   },
   "static/js/admin.js": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "templates/customer/index.html": {
-    "mtime": 1795620607.2291408,
-    "seen": 1795621729.7951903,
-    "ast_hash": "3171cb0f5d1fff12810899f7ce0aa2b5",
+    "mtime": 1795621811.304926,
+    "seen": 1795627357.2620933,
+    "ast_hash": "8189da4929a924ca00596a07946abaa7",
     "semantic_hash": ""
   },
   "frontend/components.json": {
@@ -324,9 +324,9 @@
     "semantic_hash": ""
   },
   "frontend/components/admin/SettingsPanel.jsx": {
-    "mtime": 1795621183.8542078,
-    "seen": 1795621729.7951903,
-    "ast_hash": "cf298ba49d358afa045505254cebbfc6",
+    "mtime": 1795627389.044679,
+    "seen": 1795627791.408703,
+    "ast_hash": "f75f7e78456673e62b142fdeb796430b",
     "semantic_hash": ""
   },
   "frontend/components/admin/SystemSubscriptionCard.jsx": {

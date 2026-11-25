@@ -19,7 +19,12 @@
   "17": "postcss.config.mjs",
   "18": "get",
   "19": "post",
+  "20": "SystemSubscriptionCard.jsx",
   "21": "admin/layout.jsx",
+  "22": "AdminApp",
+  "23": "Button",
   "24": "frontend/AGENTS.md",
-  "26": "Portal.jsx"
+  "25": "RouterOSNetwork",
+  "26": "Portal.jsx",
+  "27": "chart.jsx"
 }
