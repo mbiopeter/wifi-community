@@ -9,10 +9,10 @@ SCHEMA = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS admins(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, full_name TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS packages(id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', price REAL NOT NULL CHECK(price > 0), duration_value INTEGER NOT NULL CHECK(duration_value > 0), duration_unit TEXT NOT NULL CHECK(duration_unit IN ('minutes','hours','days','weeks','months')), max_devices INTEGER NOT NULL CHECK(max_devices > 0), active INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS packages(id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', price REAL NOT NULL CHECK(price > 0), duration_value INTEGER NOT NULL CHECK(duration_value > 0), duration_unit TEXT NOT NULL CHECK(duration_unit IN ('minutes','hours','days','weeks','months')), max_devices INTEGER NOT NULL CHECK(max_devices > 0), speed_mbps INTEGER CHECK(speed_mbps IS NULL OR speed_mbps > 0), active INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS private_offers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, speed_mbps INTEGER NOT NULL CHECK(speed_mbps > 0), monthly_price REAL NOT NULL CHECK(monthly_price > 0), description TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS subscriptions(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER REFERENCES packages(id), status TEXT NOT NULL, package_name TEXT NOT NULL, price REAL NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, starts_at TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER NOT NULL REFERENCES packages(id), subscription_id INTEGER REFERENCES subscriptions(id), amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'KES', phone TEXT NOT NULL, package_name TEXT NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, provider TEXT NOT NULL DEFAULT 'paystack', method TEXT NOT NULL DEFAULT 'mpesa', reference TEXT UNIQUE NOT NULL, provider_reference TEXT DEFAULT '', mpesa_reference TEXT DEFAULT '', paid_at TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', verified INTEGER NOT NULL DEFAULT 0, message TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS subscriptions(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER REFERENCES packages(id), status TEXT NOT NULL, package_name TEXT NOT NULL, price REAL NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, speed_mbps INTEGER, starts_at TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), package_id INTEGER NOT NULL REFERENCES packages(id), subscription_id INTEGER REFERENCES subscriptions(id), amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'KES', phone TEXT NOT NULL, package_name TEXT NOT NULL, duration_value INTEGER NOT NULL, duration_unit TEXT NOT NULL, max_devices INTEGER NOT NULL, speed_mbps INTEGER, provider TEXT NOT NULL DEFAULT 'paystack', method TEXT NOT NULL DEFAULT 'mpesa', reference TEXT UNIQUE NOT NULL, provider_reference TEXT DEFAULT '', mpesa_reference TEXT DEFAULT '', paid_at TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', verified INTEGER NOT NULL DEFAULT 0, message TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), mac TEXT UNIQUE, ip TEXT DEFAULT '', name TEXT DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0, authorized INTEGER NOT NULL DEFAULT 0, last_seen TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reconnection_codes(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), subscription_id INTEGER NOT NULL UNIQUE REFERENCES subscriptions(id), code TEXT UNIQUE NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT);
 CREATE TABLE IF NOT EXISTS network_sessions(id INTEGER PRIMARY KEY, device_id INTEGER REFERENCES devices(id), subscription_id INTEGER REFERENCES subscriptions(id), router_session_id TEXT DEFAULT '', ip TEXT DEFAULT '', mac TEXT DEFAULT '', started_at TEXT NOT NULL, ended_at TEXT, status TEXT NOT NULL, upload_bytes INTEGER DEFAULT 0, download_bytes INTEGER DEFAULT 0);
@@ -44,6 +44,9 @@ def connect():
 
 
 def close_db(_error=None):
+    repository = g.pop("repository", None)
+    if repository is not None and hasattr(repository, "close"):
+        repository.close()
     db = g.pop("db", None)
     if db is not None:
         db.close()
@@ -57,6 +60,12 @@ def init_db(app):
         for name in ("mpesa_reference", "paid_at"):
             if name not in payment_columns:
                 db.execute(f"ALTER TABLE payments ADD COLUMN {name} TEXT DEFAULT ''")
+        if "speed_mbps" not in payment_columns:
+            db.execute("ALTER TABLE payments ADD COLUMN speed_mbps INTEGER")
+        for table in ("packages", "subscriptions"):
+            columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})").fetchall()}
+            if "speed_mbps" not in columns:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN speed_mbps INTEGER")
         system_payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(system_subscription_payments)").fetchall()}
         if "mpesa_reference" not in system_payment_columns:
             db.execute("ALTER TABLE system_subscription_payments ADD COLUMN mpesa_reference TEXT DEFAULT ''")

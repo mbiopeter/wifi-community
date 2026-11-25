@@ -12,6 +12,8 @@ import re
 from datetime import timedelta, datetime, timezone
 from zoneinfo import ZoneInfo
 from database import connect
+from models import AuditLog, Package, PrivateOffer, Setting, Subscription
+from repositories import get_repository
 from services import subscription
 from services import payment
 from services.system_subscription import (
@@ -437,6 +439,27 @@ def api_session():
 @api_admin_required
 def api_list(resource):
     from flask import jsonify
+    if resource in ("offers", "packages"):
+        repo = get_repository()
+        offers = repo.list(PrivateOffer, order_by="speed_mbps")
+        if resource == "offers":
+            return jsonify([row.to_record() for row in offers])
+        packages = repo.list(Package, filters={"archived": 0}, order_by="id", descending=True)
+        counts = {}
+        for sub in repo.list(Subscription):
+            if sub.package_id is not None:
+                counts[sub.package_id] = counts.get(sub.package_id, 0) + 1
+        setting = repo.get(Setting, "allow_package_speed")
+        try:
+            maximum_speed = max(1, int(get_network().maximum_speed_mbps()))
+        except Exception:
+            maximum_speed = 100
+        return jsonify(
+            packages=[{**package.to_record(), "subscriptions": counts.get(package.id, 0)} for package in packages],
+            offers=[offer.to_record() for offer in offers],
+            allow_package_speed=bool(setting and setting.value == "1"),
+            max_speed_mbps=maximum_speed,
+        )
     db = connect()
     queries = {
         "packages": "SELECT p.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.package_id=p.id) subscriptions FROM packages p WHERE archived=0 ORDER BY id DESC",
@@ -445,9 +468,6 @@ def api_list(resource):
         "subscriptions": "SELECT s.*,c.phone,(SELECT code FROM reconnection_codes r WHERE r.subscription_id=s.id AND r.status='active') code FROM subscriptions s JOIN customers c ON c.id=s.customer_id ORDER BY s.id DESC LIMIT 500",
         "expenses": "SELECT * FROM expenses ORDER BY expense_date DESC,id DESC",
     }
-    if resource == "offers":
-        rows = db.execute("SELECT * FROM private_offers ORDER BY speed_mbps,id").fetchall()
-        return jsonify([dict(row) for row in rows])
     if resource == "customers":
         rows = db.execute("SELECT c.*,(SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id=c.id) subscriptions,(SELECT code FROM reconnection_codes r WHERE r.customer_id=c.id AND r.status='active' ORDER BY id DESC LIMIT 1) code FROM customers c ORDER BY c.id DESC LIMIT 500").fetchall()
         return jsonify([dict(row) for row in rows])
@@ -497,10 +517,6 @@ def api_list(resource):
         writer.writerow(["Reference", "Customer", "Package", "Amount", "Currency", "Provider", "Method", "Status", "Verified", "Created"])
         writer.writerows([tuple(r) for r in rows])
         return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=payment-report.csv"})
-    if resource == "packages":
-        rows = db.execute(queries[resource]).fetchall()
-        offers = db.execute("SELECT * FROM private_offers ORDER BY speed_mbps,id").fetchall()
-        return jsonify(packages=[dict(row) for row in rows], offers=[dict(row) for row in offers])
     if resource not in queries:
         abort(404)
     return jsonify([dict(row) for row in db.execute(queries[resource]).fetchall()])
@@ -510,6 +526,34 @@ def api_list(resource):
 @api_admin_required
 def api_action(resource, item_id, action):
     from flask import jsonify
+    if resource == "offers":
+        repo = get_repository()
+        if action == "toggle":
+            offer = repo.get(PrivateOffer, item_id)
+            if offer:
+                offer.active = 0 if offer.active else 1
+                changed = repo.update(offer)
+            else:
+                changed = False
+        elif action == "delete":
+            changed = repo.delete(PrivateOffer, item_id)
+        else:
+            abort(404)
+        if not changed:
+            abort(404)
+        repo.create(AuditLog(actor="admin", action=f"private_offer.{action}", detail=str(item_id), created_at=subscription.stamp()))
+        repo.commit()
+        return jsonify(ok=True)
+    if resource == "packages" and action == "archive":
+        repo = get_repository()
+        package = repo.get(Package, item_id)
+        if not package:
+            abort(404)
+        package.archived = 1
+        package.active = 0
+        repo.update(package)
+        repo.commit()
+        return jsonify(ok=True)
     db = connect()
     if resource == "expenses" and action == "delete":
         deleted = db.execute("DELETE FROM expenses WHERE id=?", (item_id,)).rowcount
@@ -520,22 +564,6 @@ def api_action(resource, item_id, action):
         return jsonify(ok=True)
     if resource == "customers" and action == "toggle":
         db.execute("UPDATE customers SET active=1-active WHERE id=?", (item_id,))
-        db.commit()
-        return jsonify(ok=True)
-    if resource == "packages" and action == "archive":
-        db.execute("UPDATE packages SET archived=1,active=0 WHERE id=?", (item_id,))
-        db.commit()
-        return jsonify(ok=True)
-    if resource == "offers":
-        if action == "toggle":
-            changed = db.execute("UPDATE private_offers SET active=1-active WHERE id=?", (item_id,)).rowcount
-        elif action == "delete":
-            changed = db.execute("DELETE FROM private_offers WHERE id=?", (item_id,)).rowcount
-        else:
-            abort(404)
-        if not changed:
-            abort(404)
-        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin',?,?,?)", (f"private_offer.{action}", str(item_id), subscription.stamp()))
         db.commit()
         return jsonify(ok=True)
     if resource == "subscriptions":
@@ -589,8 +617,60 @@ def api_action(resource, item_id, action):
 @api_admin_required
 def api_save(resource):
     from flask import jsonify
-    db = connect()
     body = request.get_json(silent=True) or {}
+    if resource in ("offers", "packages"):
+        repo = get_repository()
+        try:
+            active = int(str(body.get("active", "1")).lower() in ("1", "true", "on"))
+            if resource == "offers":
+                name = str(body.get("name", "")).strip()[:120]
+                description = str(body.get("description", "")).strip()[:500]
+                speed = int(body.get("speed_mbps"))
+                price = float(body.get("monthly_price"))
+                if not name or speed <= 0 or not math.isfinite(price) or price <= 0:
+                    raise ValueError()
+                model = PrivateOffer(name=name, speed_mbps=speed, monthly_price=price, description=description, active=active, created_at=subscription.stamp())
+                message = "private_offer.saved"
+            else:
+                name = str(body.get("name", "")).strip()
+                description = str(body.get("description", "")).strip()
+                price = float(body.get("price"))
+                duration_value = int(body.get("duration_value"))
+                duration_unit = str(body.get("duration_unit", ""))
+                max_devices = int(body.get("max_devices"))
+                speed_setting = repo.get(Setting, "allow_package_speed")
+                include_speed = bool(speed_setting and speed_setting.value == "1") and str(body.get("include_speed_limit", "")).lower() in ("1", "true", "on")
+                speed = int(body["speed_mbps"]) if include_speed else None
+                try:
+                    maximum_speed = max(1, int(get_network().maximum_speed_mbps()))
+                except Exception:
+                    maximum_speed = 100
+                if not name or not math.isfinite(price) or price <= 0 or duration_value <= 0 or duration_unit not in ("minutes", "hours", "days", "weeks", "months") or max_devices <= 0:
+                    raise ValueError()
+                if speed is not None and not 1 <= speed <= maximum_speed:
+                    raise ValueError()
+                model = Package(name=name, description=description, price=price, duration_value=duration_value, duration_unit=duration_unit, max_devices=max_devices, speed_mbps=speed, active=active, created_at=subscription.stamp())
+                message = "package.saved"
+            item_id = body.get("id")
+            if item_id:
+                model.id = int(item_id)
+                existing = repo.get(type(model), model.id)
+                if not existing or (isinstance(model, Package) and existing.archived):
+                    return jsonify(error="Offer or package not found"), 404
+                model.created_at = existing.created_at
+                if not repo.update(model):
+                    return jsonify(error="Offer or package not found"), 404
+            else:
+                repo.create(model)
+            repo.create(AuditLog(actor="admin", action=message, detail=name, created_at=subscription.stamp()))
+            repo.commit()
+            return jsonify(ok=True)
+        except (ValueError, TypeError, KeyError):
+            repo.rollback()
+            message = "Enter a name, positive speed, and monthly price" if resource == "offers" else "Enter valid package details and a speed within the available network limit"
+            return jsonify(error=message), 400
+
+    db = connect()
     if resource == "expenses":
         expense_date = str(body.get("expense_date", "")).strip()
         category = str(body.get("category", "")).strip()[:80]
@@ -604,38 +684,6 @@ def api_save(resource):
             return jsonify(error="Enter a valid date, category, and positive amount"), 400
         db.execute("INSERT INTO expenses(expense_date,category,amount,notes,created_at) VALUES(?,?,?,?,?)", (expense_date, category, amount, notes, subscription.stamp()))
         db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','expense.created',?,?)", (f"{category}: {amount:.2f} KES · {expense_date}", subscription.stamp()))
-    elif resource == "offers":
-        try:
-            name = str(body.get("name", "")).strip()[:120]
-            description = str(body.get("description", "")).strip()[:500]
-            speed = int(body.get("speed_mbps"))
-            price = float(body.get("monthly_price"))
-            active = int(str(body.get("active", "1")).lower() in ("1", "true", "on"))
-            if not name or speed <= 0 or not math.isfinite(price) or price <= 0:
-                raise ValueError()
-        except (ValueError, TypeError):
-            return jsonify(error="Enter a name, positive speed, and monthly price"), 400
-        offer_id = body.get("id")
-        if offer_id:
-            changed = db.execute("UPDATE private_offers SET name=?,speed_mbps=?,monthly_price=?,description=?,active=? WHERE id=?", (name, speed, price, description, active, int(offer_id))).rowcount
-            if not changed:
-                return jsonify(error="Offer not found"), 404
-        else:
-            db.execute("INSERT INTO private_offers(name,speed_mbps,monthly_price,description,active,created_at) VALUES(?,?,?,?,?,?)", (name, speed, price, description, active, subscription.stamp()))
-        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','private_offer.saved',?,?)", (name, subscription.stamp()))
-    elif resource == "packages":
-        try:
-            values = (body["name"].strip(), body.get("description", "").strip(), float(body["price"]), int(body["duration_value"]), body["duration_unit"], int(body["max_devices"]), int(bool(body.get("active", True))))
-            if not values[0] or values[2] <= 0 or values[3] <= 0 or values[4] not in ("minutes", "hours", "days", "weeks", "months") or values[5] <= 0:
-                raise ValueError()
-        except (ValueError, TypeError, KeyError):
-            return jsonify(error="Enter a valid name, price, duration, unit, and device limit"), 400
-        pid = body.get("id")
-        if pid:
-            db.execute("UPDATE packages SET name=?,description=?,price=?,duration_value=?,duration_unit=?,max_devices=?,active=? WHERE id=? AND archived=0", values + (int(pid),))
-        else:
-            db.execute("INSERT INTO packages(name,description,price,duration_value,duration_unit,max_devices,active,created_at) VALUES(?,?,?,?,?,?,?,?)", values + (subscription.stamp(),))
-        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','package.saved',?,?)", (values[0], subscription.stamp()))
     elif resource == "subscriptions" and body.get("action") == "manual":
         try:
             customer = db.execute("SELECT * FROM customers WHERE id=? AND active=1", (int(body["customer_id"]),)).fetchone()

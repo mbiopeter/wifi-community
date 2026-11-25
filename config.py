@@ -54,6 +54,8 @@ def refresh_system_subscription_config(config):
 class Config:
     SECRET_KEY = setting("APP_SECRET_KEY", "dev-only-change-me")
     DATABASE = (ROOT / setting("DATABASE_PATH", "database/wifi.db")).resolve()
+    REPOSITORY_PROVIDER = setting("REPOSITORY_PROVIDER", "sqlite").lower()
+    DATABASE_URL = setting("DATABASE_URL")
     PAYSTACK_SECRET_KEY = setting("PAYSTACK_SECRET_KEY")
     PAYSTACK_PUBLIC_KEY = setting("PAYSTACK_PUBLIC_KEY")
     SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY = setting("SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY")

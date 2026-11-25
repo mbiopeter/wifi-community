@@ -60,6 +60,7 @@ Main project areas:
 | `services/system_subscription.py` | Developer system-subscription entitlement and payment verification |
 | `services/network.py` | Mock adapter and fail-closed, unimplemented RouterOS adapter |
 | `database.py` | SQLite schema, connections, and startup initialization |
+| `models.py`, `repositories.py` | Typed records for the existing tables and the repository boundary for model reads/writes |
 | `expiry_worker.py` | Periodic subscription-expiry worker |
 | `frontend/app` | Next.js routes and shared layouts |
 | `frontend/components/customer` | Customer portal components |
@@ -147,6 +148,8 @@ Copy `.env.example` to `.env` and edit it in the project root. Do not commit `.e
 | `FRONTEND_PORT` | Next.js listening port; defaults to `3001`. |
 | `CUSTOMER_PORTAL_URL` | Public/base customer portal URL for server-rendered links; set it to the host and frontend port when accessed over a LAN or domain. |
 | `DATABASE_PATH` | SQLite file path. Relative paths resolve from the project root; default is `database/wifi.db`. |
+| `REPOSITORY_PROVIDER` | Model repository provider name. Defaults to `sqlite`; other providers must be implemented and registered before they can be selected. |
+| `DATABASE_URL` | Connection URL reserved for a registered non-SQLite provider. It is not used by the current SQLite provider. |
 | `TIMEZONE` | Time zone for local dates and subscription calculations; default is `Africa/Nairobi`. |
 | `WIFI_NAME` | Default Wi-Fi name shown to customers. |
 | `SUPPORT_PHONE` | Default support phone shown in the portal. |
@@ -249,6 +252,22 @@ SQLite is stored at `DATABASE_PATH` (default `database/wifi.db`). The schema is 
 - `devices`, `network_sessions`, `reconnection_codes`
 - `settings`, `audit_logs`, `webhook_events`
 - `system_subscription`, `system_subscription_payments`, `admins`
+
+`models.py` mirrors the current table names and fields with typed Python records. It does not create tables or alter the database. `database.py` remains the schema owner, so the existing SQLite file and startup migrations retain their current structure. Catalog operations use `repositories.py`; its `Repository` interface separates those model operations from the SQLite implementation. The repository owns transaction commit/rollback for operations made through that interface.
+
+### Preparing a MySQL provider
+
+MySQL is not a drop-in option yet. The current application still has SQLite-specific queries in payment, subscription, reporting, maintenance, startup, and worker code. The model/repository boundary is the starting point for a provider change; setting `REPOSITORY_PROVIDER=mysql` alone will fail until a MySQL provider is registered and the remaining direct SQLite call sites have been migrated.
+
+To add MySQL while preserving the application’s logical data model:
+
+1. Add a MySQL driver and implement a provider that satisfies the `Repository` protocol in `repositories.py`. It must support model lookup, filtered/sorted lists, create/update/delete, and transaction commit/rollback. Register it with `register_repository_provider("mysql", factory)`.
+2. Create a versioned MySQL migration that maps the existing model fields and relationships to tables with the same names (`packages`, `private_offers`, `subscriptions`, `payments`, and the other tables listed above). Keep the current SQLite `SCHEMA` and migrations in place; do not point MySQL at or rewrite the SQLite file.
+3. Move the remaining direct SQL operations in `app.py`, `routes/`, `services/`, `expiry_worker.py`, and `reset_system_subscription.py` behind repositories or portable query methods. Replace SQLite-only syntax such as `PRAGMA`, `INSERT OR IGNORE`, `ON CONFLICT`, `?` placeholders, and SQLite date functions with provider-neutral operations.
+4. Add migration and behavior tests for both providers, including payment idempotency, subscription expiry, foreign-key behavior, reset ordering, and concurrent writes. Back up the SQLite database, migrate its rows with an explicit conversion script, and compare row counts and key relationships before changing production traffic.
+5. After the MySQL provider and all call sites are migrated, configure `REPOSITORY_PROVIDER=mysql` and set `DATABASE_URL` to the provider’s connection string in the server environment. Keep credentials out of source control.
+
+The SQLite provider remains the default and continues using `DATABASE_PATH` and the existing schema.
 
 The admin **System reset and database cleanup** section can clear supported tables one at a time. Each action requires typing its confirmation phrase. **Reset system data** clears business data and saved portal settings, while preserving the signed-in administrator, system-subscription timer, system-subscription payment history, and `.env` configuration. Clearing the `settings` table individually also clears saved portal settings and notification read state; environment defaults are restored by the app as applicable.
 
