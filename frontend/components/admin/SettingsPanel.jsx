@@ -13,6 +13,7 @@ const TABLES = [
   ["devices", "Devices", "Clear network sessions first."],
   ["customers", "Customers", "Clear payments, subscriptions, codes, and devices first."],
   ["packages", "Packages", "Clear payments and subscriptions first."],
+  ["private_offers", "Private offers", "Monthly private internet offers."],
   ["webhook_events", "Webhook events", "Payment provider event history."],
   ["audit_logs", "Audit logs", "The cleanup action itself will be logged."],
   ["settings", "Settings", "Portal settings return to environment defaults."],
