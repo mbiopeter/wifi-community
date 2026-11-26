@@ -136,6 +136,21 @@ def test_database_rejects_cross_tenant_subscription_relationship(tmp_path):
             )
 
 
+def test_finance_role_can_read_payments_but_cannot_manage_packages(tmp_path):
+    database_path = tmp_path / "finance.sqlite"
+    client = admin_client(database_path)
+    connection = sqlite3.connect(database_path)
+    connection.execute("UPDATE tenant_memberships SET role='finance_manager' WHERE admin_id=1 AND tenant_id=1")
+    connection.commit()
+    connection.close()
+
+    assert client.get("/admin/api/payments").status_code == 200
+    assert client.get("/admin/api/reports/payments.csv").status_code == 200
+    assert client.get("/admin/api/packages").status_code == 403
+    denied = client.post("/admin/api/packages", json={"name": "Blocked", "price": 50}, headers={"X-CSRF-Token": "test-csrf"})
+    assert denied.status_code == 403
+
+
 def admin_client(database_path):
     app = Flask(__name__)
     app.config.from_object(Config)

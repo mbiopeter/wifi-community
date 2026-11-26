@@ -13,6 +13,7 @@ A local customer portal and administration dashboard for selling time-based Wi-F
 - [Environment configuration](#environment-configuration)
 - [Customer payment and recovery flow](#customer-payment-and-recovery-flow)
 - [Admin dashboard](#admin-dashboard)
+- [Administrator roles](#administrator-roles)
 - [System subscription](#system-subscription)
 - [Database, backups, and resets](#database-backups-and-resets)
 - [API routes](#api-routes)
@@ -308,6 +309,10 @@ The browser talks to the Flask API through Next.js rewrites. Direct Flask paths 
 | `/admin/api/<resource>` | Authenticated admin data and mutations; requires an admin session and CSRF token for writes. |
 
 The browser uses `/admin-api/...` and Next.js rewrites it to Flask's `/admin/api/...`. It similarly rewrites `/api/...`, `/webhooks/...`, and `/health` to the backend configured by `BACKEND_URL`.
+
+## Administrator roles
+
+Admin routes now check the active tenant membership on every protected request and apply backend role permissions. Existing administrator accounts migrate as Network Owners. Finance Managers can read payment and expense data, manage expenses, and export reports; Customer Support can work with customers, subscriptions, and devices; Network Technicians can manage devices and read subscriptions. Network Owners and Administrators retain the current tenant administration access. Super Admin is reserved for future platform-level routes. User and tenant management screens, role assignment flows, and tenant-scoped SQL for the legacy administrative endpoints are not implemented yet, so the app is not ready to host multiple customer tenants.
 
 ## Deployment and network integration
 

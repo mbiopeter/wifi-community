@@ -22,6 +22,7 @@ from services.system_subscription import (
     verify_payment as verify_system_subscription_payment,
 )
 from services.network import get_network
+from services.permissions import admin_request_permission, role_allows
 from routes.customer import normalize_phone, parse_mpesa_message
 from config import refresh_system_subscription_config
 
@@ -128,6 +129,8 @@ def login_required(fn):
         if not active_tenant_membership():
             session.clear()
             return redirect(url_for("admin.login"))
+        if not role_allows(session.get("role"), admin_request_permission(request.path, request.method)):
+            abort(403)
         if _system_subscription_status(connect())["locked"]:
             return "System subscription expired. Open the Next.js admin dashboard to renew access.", 402
         return fn(*args, **kwargs)
@@ -189,6 +192,9 @@ def api_admin_required(fn):
         if not active_tenant_membership():
             session.clear()
             return jsonify(error="Administrator is not assigned to an active network"), 403
+        permission = admin_request_permission(request.path, request.method)
+        if not role_allows(session.get("role"), permission):
+            return jsonify(error="This administrator role cannot perform that action"), 403
         allowed_while_locked = {
             "admin.api_system_subscription", "admin.api_system_subscription_charge",
             "admin.api_system_subscription_payment", "admin.api_system_subscription_reconcile",

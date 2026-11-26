@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "routes/admin.py": {
-    "mtime": 1795683944.6112034,
-    "seen": 1795684260.3038428,
-    "ast_hash": "838ed4a41146143e756d02aaa74e0a5a",
+    "mtime": 1795684535.25894,
+    "seen": 1795684706.6901069,
+    "ast_hash": "71f2f9c8b8dddba6d2ecead4338e47e7",
     "semantic_hash": ""
   },
   "routes/customer.py": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795684076.2015448,
-    "seen": 1795684260.3038428,
-    "ast_hash": "80fe5c7ab6540c38024a7c08c3cba700",
+    "mtime": 1795684581.161688,
+    "seen": 1795684706.6901069,
+    "ast_hash": "74c1ceb8e7a2a6fb1bb647d7ea7760fa",
     "semantic_hash": ""
   },
   "requirements.txt": {
@@ -378,9 +378,15 @@
     "semantic_hash": ""
   },
   "tests/test_models_repository.py": {
-    "mtime": 1795684030.0948536,
-    "seen": 1795684260.3038428,
-    "ast_hash": "4101c358f15618a3f07466512a42bf8d",
+    "mtime": 1795684556.2907126,
+    "seen": 1795684706.6901069,
+    "ast_hash": "584ee3b11e8de423f47513e53f6a596e",
+    "semantic_hash": ""
+  },
+  "services/permissions.py": {
+    "mtime": 1795684505.0591657,
+    "seen": 1795684706.6901069,
+    "ast_hash": "80a545982540a21c26919587439ecc53",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
