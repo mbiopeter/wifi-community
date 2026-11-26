@@ -278,6 +278,15 @@ The admin **System reset and database cleanup** section can clear supported tabl
 
 Back up before destructive maintenance. Stop the app first or use SQLite's online backup API so a live WAL database is copied consistently:
 
+Use the included helper for a verified online backup. Set `DATABASE_BACKUP_DIR` to a persistent, access-controlled location; schedule the command with the host's task scheduler or cron. Keep copies off the application host and regularly test restore:
+
+```powershell
+python scripts/backup_database.py
+python scripts/backup_database.py --restore database/backups/wifi-YYYYMMDDTHHMMSSZ.sqlite
+```
+
+Restore first creates a verified `.pre-restore-<UTC timestamp>` backup of the current database. Stop the Flask app and expiry worker before restoring. Protect backup files as production data: they contain customer, payment, administrator, and encrypted router credentials. Store `ROUTER_CREDENTIAL_KEY` separately and retain the same key to decrypt restored router credentials.
+
 ```python
 import sqlite3
 

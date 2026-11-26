@@ -87,11 +87,13 @@ def create_app():
     @app.get("/health")
     def health():
         try:
+            db_health = connect().execute("SELECT 1").fetchone()[0] == 1
             network_health = get_network().health_check()
         except Exception:
-            app.logger.exception("Network adapter health check failed")
-            return jsonify(ok=False, network_mode=app.config["NETWORK_MODE"], router_reachable=False, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"])), 503
-        return jsonify(ok=True, network_mode=app.config["NETWORK_MODE"], router_reachable=bool(network_health.get("ok")), router=network_health, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"]))
+            app.logger.exception("Application dependency health check failed")
+            return jsonify(ok=False, database_reachable=False, network_mode=app.config["NETWORK_MODE"], router_reachable=False, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"])), 503
+        healthy = db_health and bool(network_health.get("ok"))
+        return jsonify(ok=healthy, database_reachable=db_health, network_mode=app.config["NETWORK_MODE"], router_reachable=bool(network_health.get("ok")), router=network_health, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"])), (200 if healthy else 503)
 
     @app.cli.command("expire-subscriptions")
     def expire_subscriptions():
