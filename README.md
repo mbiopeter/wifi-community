@@ -2,7 +2,7 @@
 
 A local customer portal and administration dashboard for selling time-based Wi-Fi passes. The web interface is built with Next.js, React, and shadcn/ui. A Flask API handles payments, subscriptions, recovery, and administration, with SQLite as the application database.
 
-> **Integration status:** The payment workflow supports Paystack M-Pesa initiation and server-side verification. Live transactions and public webhook delivery must be configured and verified before accepting real payments. The included network adapter is a development mock. There is no tested router integration in this checkout, so it does not enforce customer access on real networking hardware.
+> **Integration status:** The payment workflow supports Paystack M-Pesa initiation and server-side verification. Live transactions and public webhook delivery must be configured and verified before accepting real payments. A MikroTik RouterOS v7 REST adapter is included, but it has only mocked tests and has not been accepted on physical router hardware. Do not use it to control paid access until the hardware acceptance checks below pass.
 
 ## Contents
 
@@ -59,7 +59,7 @@ Main project areas:
 | `services/payment.py` | Paystack HTTP calls and transaction verification helpers |
 | `services/subscription.py` | Pass activation, expiry, and reconnection-code helpers |
 | `services/system_subscription.py` | Developer system-subscription entitlement and payment verification |
-| `services/network.py` | Mock adapter and fail-closed, unimplemented RouterOS adapter |
+| `services/network.py` | Mock adapter and RouterOS v7 REST adapter |
 | `database.py` | SQLite schema, connections, and startup initialization |
 | `models.py`, `repositories.py` | Typed records for the existing tables and the repository boundary for model reads/writes |
 | `expiry_worker.py` | Periodic subscription-expiry worker |
@@ -187,10 +187,12 @@ System-subscription variables are re-read from the project `.env` when the relev
 
 | Variable | Purpose |
 | --- | --- |
-| `NETWORK_MODE` | `mock` for local development. `mikrotik` currently fails closed because no hardware adapter has been implemented or tested. |
-| `ROUTER_HOST`, `ROUTER_PORT`, `ROUTER_USERNAME`, `ROUTER_PASSWORD` | Reserved for a future tested router integration; these values alone do not provide router support. |
+| `NETWORK_MODE` | `mock` for local development. Production rejects mock mode and requires a configured MikroTik router. |
+| `ROUTER_CREDENTIAL_KEY` | Required random secret (at least 32 characters) used to encrypt the saved router password. Keep a stable backup; changing it makes existing ciphertext unreadable. |
+| `ROUTER_CA_BUNDLE` | Optional CA bundle path for validating the router HTTPS certificate. System trust is used when omitted. |
+| `ROUTER_HOST`, `ROUTER_PORT`, `ROUTER_USERNAME`, `ROUTER_PASSWORD` | Legacy `.env` placeholders. Configure connection details in admin Network Settings; the saved password is encrypted in SQLite. RouterOS HTTPS is required in production. |
 
-Production startup rejects `NETWORK_MODE=mock`. Because there is no tested hardware adapter in this checkout, this project is not ready to enforce internet access on a production router.
+Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. RouterOS REST requires RouterOS v7.1beta4 or newer. Use HTTPS (`www-ssl`) with a trusted certificate; certificates are validated by default. `NETWORK_MODE=mikrotik` and production startup require saved router settings. Mock tests do not establish hardware compatibility or production readiness.
 
 ## Customer payment and recovery flow
 
@@ -292,7 +294,7 @@ The browser talks to the Flask API through Next.js rewrites. Direct Flask paths 
 
 | Route | Purpose |
 | --- | --- |
-| `GET /health` | Health and basic payment/network-mode status. It does not test router connectivity. |
+| `GET /health` | Application, payment-key presence, configured network mode, and configured router connectivity. |
 | `GET /api/packages` | List active customer packages. |
 | `GET /api/portal` | Customer-facing portal settings, including whether recovery is enabled. |
 | `POST /api/payments` | Start a customer M-Pesa payment; accepts `package_id` and `phone`. |
@@ -330,7 +332,9 @@ https://<your-public-host>/webhooks/paystack
 
 For a real captive network, the gateway must redirect unauthenticated clients to the portal, allow pre-authentication access to the portal server, block WAN access until authorization, and prevent guest clients from reaching management interfaces. The integration must use a gateway-verified client MAC, not a MAC supplied by the customer.
 
-Router captive portal and API behavior varies by model and firmware. No router was available for this implementation. `MockNetwork` only simulates authorization in app memory and does not control internet access. `RouterOSNetwork` is an unimplemented, fail-closed placeholder. Implement and test authorize, revoke, disconnect, block, session discovery, and expiry operations on the actual router before using this system to control paid access.
+Router captive portal and API behavior varies by model and firmware. The adapter uses RouterOS REST for hotspot IP bindings, active sessions, simple queues, and DNS. DNS settings apply at router level, not per subscriber. No router was available for acceptance testing. `MockNetwork` only simulates authorization in app memory and does not control internet access.
+
+Before enabling paid access, test on the exact router model and firmware: TLS trust and API permissions; captive-portal redirect and pre-auth access; authorization and expiry; speed limits; block/unblock and active-session disconnect; reboot/reconnect behavior; router/API outage recovery; and interaction with manually managed bindings and queues. Verify that a bypassed binding grants only the intended device and that blocked bindings prevent WAN access. Mock tests do not replace hardware acceptance.
 
 ## Troubleshooting
 
@@ -349,7 +353,7 @@ Router captive portal and API behavior varies by model and firmware. No router w
 | Customer sees system maintenance warning | The system subscription is in its free period only if configured, or has a verified paid entitlement. The developer system-subscription card must be paid after the free/paid access period expires. |
 | Site starts but cannot enforce Wi-Fi access | The default network mode is a mock. This codebase has no tested router integration; connecting a real gateway requires implementation and hardware acceptance testing. |
 
-The `/health` endpoint reports application status, payment-key presence, and configured network mode. It is not a router connection test and does not confirm that Paystack can reach the webhook.
+The `/health` endpoint checks the configured router connection when RouterOS is enabled. It does not confirm captive-portal behavior or that Paystack can reach the webhook.
 
 ## Tests and maintenance
 

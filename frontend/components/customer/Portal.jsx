@@ -182,7 +182,7 @@ export default function Portal() {
                 </CardHeader>
                 <CardContent className="plan-content">
                   <div className="price-block"><div className="price"><small>KES</small> {Number(plan.price).toLocaleString()}</div><span className="price-caption">one-time payment</span></div>
-                  <div className="plan-includes"><span><Clock3 size={15}/><span><small>VALID FOR</small><strong>{plan.duration_value} {plan.duration_unit}</strong></span></span><span><Smartphone size={15}/><span><small>DEVICES</small><strong>Up to {plan.max_devices}</strong></span></span></div>
+                  <div className="plan-includes"><span><Clock3 size={15}/><span><small>VALID FOR</small><strong>{plan.duration_value} {plan.duration_unit}</strong></span></span><span><Smartphone size={15}/><span><small>DEVICES</small><strong>Up to {plan.max_devices}</strong></span></span>{plan.speed_mbps&&<span><Wifi size={15}/><span><small>SPEED</small><strong>{plan.speed_mbps} Mbps</strong></span></span>}</div>
                 </CardContent>
                 <CardFooter className="plan-footer">
                   <Button className="choose" onClick={() => choosePlan(plan)}>Get connected <ArrowRight size={16} /></Button>

@@ -67,12 +67,18 @@ def parse_mpesa_message(message):
 def landing():
     db = connect()
     packages = db.execute("SELECT * FROM packages WHERE active=1 AND archived=0 ORDER BY price").fetchall()
-    return render_template("customer/index.html", packages=packages)
+    speed_setting = db.execute("SELECT value FROM settings WHERE key='allow_package_speed'").fetchone()
+    return render_template("customer/index.html", packages=packages, allow_package_speed=bool(speed_setting and speed_setting["value"] == "1"))
 
 
 @bp.get("/api/packages")
 def packages():
-    rows = connect().execute("SELECT id,name,description,price,duration_value,duration_unit,max_devices FROM packages WHERE active=1 AND archived=0 ORDER BY price").fetchall()
+    db = connect()
+    speed_setting = db.execute("SELECT value FROM settings WHERE key='allow_package_speed'").fetchone()
+    speed_enabled = bool(speed_setting and speed_setting["value"] == "1")
+    rows = db.execute("SELECT id,name,description,price,duration_value,duration_unit,max_devices,speed_mbps FROM packages WHERE active=1 AND archived=0 ORDER BY price").fetchall()
+    if not speed_enabled:
+        return jsonify([{key: value for key, value in dict(row).items() if key != "speed_mbps"} for row in rows])
     return jsonify([dict(r) for r in rows])
 
 
@@ -100,6 +106,8 @@ def initiate_payment():
     pkg = db.execute("SELECT * FROM packages WHERE id=? AND active=1 AND archived=0", (package_id,)).fetchone()
     if not pkg or pkg["price"] <= 0:
         return jsonify(error="This package is unavailable"), 400
+    speed_setting = db.execute("SELECT value FROM settings WHERE key='allow_package_speed'").fetchone()
+    package_speed = pkg["speed_mbps"] if speed_setting and speed_setting["value"] == "1" else None
     support_email_row = db.execute("SELECT value FROM settings WHERE key='support_email'").fetchone()
     support_email = (support_email_row["value"] if support_email_row else current_app.config["SUPPORT_EMAIL"]).strip()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", support_email):
@@ -118,7 +126,7 @@ def initiate_payment():
             return jsonify(reference=recent["reference"], status="pending", message=recent["message"] or "This payment request is already being processed."), 202
     ref = new_payment_reference(db)
     try:
-        db.execute("INSERT INTO payments(customer_id,package_id,amount,phone,package_name,duration_value,duration_unit,max_devices,reference,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)", (cid, pkg["id"], pkg["price"], phone, pkg["name"], pkg["duration_value"], pkg["duration_unit"], pkg["max_devices"], ref, now, now))
+        db.execute("INSERT INTO payments(customer_id,package_id,amount,phone,package_name,duration_value,duration_unit,max_devices,speed_mbps,reference,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,?)", (cid, pkg["id"], pkg["price"], phone, pkg["name"], pkg["duration_value"], pkg["duration_unit"], pkg["max_devices"], package_speed, ref, now, now))
         db.commit()
         data = payment.charge(support_email, phone, pkg["price"], ref, {"customer_id": cid, "package_id": pkg["id"]})
         db.execute("UPDATE payments SET provider_reference=?,message=?,updated_at=? WHERE reference=?", (str(data.get("id", "")), data.get("display_text", "Approve the M-Pesa prompt on your phone"), subscription.stamp(), ref))
@@ -340,7 +348,7 @@ def reconnect():
     if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", mac):
         return jsonify(error="The Wi-Fi gateway did not provide a valid device address. Contact support."), 400
     db = connect()
-    row = db.execute("SELECT c.*,s.status subscription_status,s.expires_at,s.max_devices,cu.active customer_active FROM reconnection_codes c JOIN subscriptions s ON s.id=c.subscription_id JOIN customers cu ON cu.id=c.customer_id WHERE c.code=?", (code,)).fetchone()
+    row = db.execute("SELECT c.*,s.status subscription_status,s.expires_at,s.max_devices,s.speed_mbps,cu.active customer_active FROM reconnection_codes c JOIN subscriptions s ON s.id=c.subscription_id JOIN customers cu ON cu.id=c.customer_id WHERE c.code=?", (code,)).fetchone()
     if not row or row["status"] != "active" or row["subscription_status"] != "active" or row["expires_at"] <= subscription.stamp() or not row["customer_active"]:
         return jsonify(error="This code is invalid or expired"), 403
     device = db.execute("SELECT * FROM devices WHERE mac=?", (mac,)).fetchone()
@@ -353,14 +361,23 @@ def reconnect():
         return jsonify(error="Device limit reached. Ask support to remove an old device."), 403
     try:
         adapter = get_network()
-        adapter.authorize(mac, row["expires_at"])
+        settings = {item["key"]: item["value"] for item in db.execute("SELECT key,value FROM settings WHERE key IN ('allow_package_speed','auto_apply_network_settings','dns_primary','dns_secondary','family_safety_enabled','family_dns_primary','family_dns_secondary')").fetchall()}
+        auto_apply = settings.get("auto_apply_network_settings", "1") == "1"
+        family_safety = auto_apply and settings.get("family_safety_enabled", "0") == "1"
+        dns_servers = None
+        if auto_apply:
+            dns_keys = ("family_dns_primary", "family_dns_secondary") if family_safety else ("dns_primary", "dns_secondary")
+            dns_servers = [settings[key] for key in dns_keys if settings.get(key)]
+        speed_mbps = row["speed_mbps"] if auto_apply and settings.get("allow_package_speed", "0") == "1" else None
+        applied = adapter.authorize(mac, row["expires_at"], speed_mbps=speed_mbps, dns_servers=dns_servers, family_safety=family_safety, client_ip=request.remote_addr)
+        client_ip = applied.get("client_ip") or request.remote_addr or ""
         if device:
-            db.execute("UPDATE devices SET authorized=1,last_seen=? WHERE id=?", (subscription.stamp(), device["id"]))
+            db.execute("UPDATE devices SET authorized=1,ip=?,last_seen=? WHERE id=?", (client_ip, subscription.stamp(), device["id"]))
             did = device["id"]
         else:
-            did = db.execute("INSERT INTO devices(customer_id,mac,authorized,last_seen) VALUES(?,?,1,?)", (row["customer_id"], mac, subscription.stamp())).lastrowid
+            did = db.execute("INSERT INTO devices(customer_id,mac,ip,authorized,last_seen) VALUES(?,?,?,1,?)", (row["customer_id"], mac, client_ip, subscription.stamp())).lastrowid
         db.execute("UPDATE reconnection_codes SET last_used_at=? WHERE id=?", (subscription.stamp(), row["id"]))
-        db.execute("INSERT INTO network_sessions(device_id,subscription_id,mac,started_at,status) VALUES(?,?,?,?,'active')", (did, row["subscription_id"], mac, subscription.stamp()))
+        db.execute("INSERT INTO network_sessions(device_id,subscription_id,ip,mac,started_at,status) VALUES(?,?,?,?,?,'active')", (did, row["subscription_id"], client_ip, mac, subscription.stamp()))
         db.commit()
         return jsonify(ok=True, message="Device authorized" )
     except Exception as exc:
@@ -427,7 +444,9 @@ def webhook():
             if status != "success":
                 raise payment.PaystackError(message or "System subscription payment verification is pending", uncertain=True)
         else:
-            verify_and_apply(ref)
+            applied, error = verify_and_apply(ref)
+            if error or not applied or applied["status"] != "success":
+                raise payment.PaystackError(error or "Customer payment verification is pending", uncertain=True)
     except Exception as exc:
         db.execute("DELETE FROM webhook_events WHERE event_key=?", (event_key,))
         db.commit()

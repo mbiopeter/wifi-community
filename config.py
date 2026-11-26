@@ -52,6 +52,7 @@ def refresh_system_subscription_config(config):
 
 
 class Config:
+    APP_ENV = setting("APP_ENV", "development")
     SECRET_KEY = setting("APP_SECRET_KEY", "dev-only-change-me")
     DATABASE = (ROOT / setting("DATABASE_PATH", "database/wifi.db")).resolve()
     REPOSITORY_PROVIDER = setting("REPOSITORY_PROVIDER", "sqlite").lower()
@@ -67,6 +68,8 @@ class Config:
     PAYSTACK_BASE_URL = setting("PAYSTACK_BASE_URL", "https://api.paystack.co").rstrip("/")
     PAYMENT_MODE = setting("PAYMENT_MODE", "test")
     NETWORK_MODE = setting("NETWORK_MODE", "mock")
+    ROUTER_CREDENTIAL_KEY = setting("ROUTER_CREDENTIAL_KEY")
+    ROUTER_CA_BUNDLE = setting("ROUTER_CA_BUNDLE")
     WIFI_NAME = setting("WIFI_NAME", "Community Wi-Fi")
     APP_NAME = setting("APP_NAME", "Wi-Fi Access")
     SUPPORT_PHONE = setting("SUPPORT_PHONE", "")

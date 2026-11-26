@@ -470,7 +470,8 @@ def api_session():
         session["csrf"] = secrets.token_urlsafe(24)
     if request.method == "GET":
         row = connect().execute("SELECT username FROM admins WHERE id=?", (session.get("admin_id", -1),)).fetchone()
-        return jsonify(authenticated=bool(row), csrf=session["csrf"], username=row["username"] if row else "")
+        authenticated = bool(row and active_tenant_membership())
+        return jsonify(authenticated=authenticated, csrf=session["csrf"], username=row["username"] if authenticated else "", tenant_id=session.get("tenant_id") if authenticated else None, role=session.get("role") if authenticated else None)
     if request.method == "DELETE":
         session.clear()
         return jsonify(ok=True)
@@ -553,7 +554,11 @@ def api_list(resource):
         values.pop("package_paystack_public_key", None)
         values.pop("package_paystack_webhook_secret", None)
         values.pop("router_password", None)
-        return jsonify(values=values, username=admin["username"] if admin else "", network_mode=current_app.config["NETWORK_MODE"], payment_mode=current_app.config["PAYMENT_MODE"], paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_override=bool(package_secret), package_paystack_public_configured=bool(package_public_key or current_app.config["PAYSTACK_PUBLIC_KEY"]), package_paystack_public_override=bool(package_public_key), package_paystack_webhook_override=bool(package_webhook_secret), router_password_configured=bool(router_password), router_mode=values.get("router_mode", current_app.config["NETWORK_MODE"]))
+        try:
+            maximum_speed = max(1, int(get_network().maximum_speed_mbps()))
+        except Exception:
+            maximum_speed = 100
+        return jsonify(values=values, username=admin["username"] if admin else "", network_mode=current_app.config["NETWORK_MODE"], payment_mode=current_app.config["PAYMENT_MODE"], paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_configured=bool(package_secret or current_app.config["PAYSTACK_SECRET_KEY"]), package_paystack_override=bool(package_secret), package_paystack_public_configured=bool(package_public_key or current_app.config["PAYSTACK_PUBLIC_KEY"]), package_paystack_public_override=bool(package_public_key), package_paystack_webhook_override=bool(package_webhook_secret), router_password_configured=bool(router_password), router_mode=values.get("router_mode", current_app.config["NETWORK_MODE"]), maximum_speed_mbps=maximum_speed)
     if resource == "subscriptions":
         rows = db.execute(queries[resource]).fetchall()
         customers = db.execute("SELECT id,phone FROM customers WHERE active=1 ORDER BY id DESC").fetchall()
@@ -746,7 +751,9 @@ def api_save(resource):
             pkg = db.execute("SELECT * FROM packages WHERE id=? AND active=1 AND archived=0", (int(body["package_id"]),)).fetchone()
             if not customer or not pkg: raise ValueError()
             now = subscription.now(); end = subscription.expiry(now, pkg["duration_value"], pkg["duration_unit"])
-            sid = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,1)", (customer["id"],pkg["id"],pkg["name"],pkg["price"],pkg["duration_value"],pkg["duration_unit"],pkg["max_devices"],subscription.stamp(now),subscription.stamp(end),subscription.stamp(now))).lastrowid
+            speed_setting = db.execute("SELECT value FROM settings WHERE key='allow_package_speed'").fetchone()
+            speed = pkg["speed_mbps"] if speed_setting and speed_setting["value"] == "1" else None
+            sid = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,speed_mbps,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,?,1)", (customer["id"],pkg["id"],pkg["name"],pkg["price"],pkg["duration_value"],pkg["duration_unit"],pkg["max_devices"],speed,subscription.stamp(now),subscription.stamp(end),subscription.stamp(now))).lastrowid
             db.execute("INSERT INTO reconnection_codes(customer_id,subscription_id,code,created_at,expires_at) VALUES(?,?,?,?,?)", (customer["id"],sid,subscription.new_code(db),subscription.stamp(),subscription.stamp(end)))
             db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','subscription.manual',?,?)", (str(sid),subscription.stamp()))
         except (ValueError, KeyError, TypeError):
@@ -758,6 +765,20 @@ def api_save(resource):
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
         if "auto_resolve" in body:
             db.execute("INSERT INTO settings(key,value) VALUES('auto_resolve',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("1" if str(body.get("auto_resolve", "0")) == "1" else "0",))
+        for key in ("allow_package_speed", "auto_apply_network_settings", "family_safety_enabled"):
+            if key in body:
+                value = "1" if str(body.get(key, "0")) == "1" else "0"
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        for key in ("dns_primary", "dns_secondary", "family_dns_primary", "family_dns_secondary"):
+            if key in body:
+                value = str(body.get(key, "")).strip()[:64]
+                if value:
+                    import ipaddress
+                    try:
+                        ipaddress.ip_address(value)
+                    except ValueError:
+                        return jsonify(error=f"{key.replace('_', ' ').capitalize()} must be a valid IP address"), 400
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
         secret = str(body.get("package_paystack_secret_key", "")).strip()
         if secret:
             db.execute("INSERT INTO settings(key,value) VALUES('package_paystack_secret_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (secret[:240],))
@@ -770,10 +791,29 @@ def api_save(resource):
         for key in ("router_mode", "router_host", "router_port", "router_username", "router_api_ssl"):
             if key in body:
                 value = str(body.get(key, "")).strip()[:160]
+                if key == "router_mode" and value not in ("", "mikrotik"):
+                    return jsonify(error="Choose a supported router type"), 400
+                if key == "router_host" and value and ("/" in value or "://" in value or any(char.isspace() for char in value)):
+                    return jsonify(error="Enter the router host name or IP address only"), 400
+                if key == "router_port":
+                    try:
+                        port = int(value)
+                        if not 1 <= port <= 65535:
+                            raise ValueError()
+                        value = str(port)
+                    except ValueError:
+                        return jsonify(error="Router REST API port must be between 1 and 65535"), 400
+                if key == "router_api_ssl":
+                    value = "1" if value == "1" else "0"
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
         router_password = str(body.get("router_password", "")).strip()
         if router_password:
-            db.execute("INSERT INTO settings(key,value) VALUES('router_password',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (router_password[:240],))
+            from services.credentials import encrypt_router_secret
+            try:
+                encrypted_password = encrypt_router_secret(router_password[:240])
+            except RuntimeError as exc:
+                return jsonify(error=str(exc)), 400
+            db.execute("INSERT INTO settings(key,value) VALUES('router_password',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (encrypted_password,))
         db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','settings.updated','Business, support, and payment recovery settings',?)", (subscription.stamp(),))
     elif resource == "maintenance":
         operation = body.get("operation")
@@ -1048,7 +1088,9 @@ def manual_subscription():
             raise ValueError("Customer or package unavailable")
         now = subscription.now()
         end = subscription.expiry(now, pkg["duration_value"], pkg["duration_unit"])
-        sid = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,1)", (cid,pid,pkg["name"],pkg["price"],pkg["duration_value"],pkg["duration_unit"],pkg["max_devices"],subscription.stamp(now),subscription.stamp(end),subscription.stamp(now))).lastrowid
+        speed_setting = db.execute("SELECT value FROM settings WHERE key='allow_package_speed'").fetchone()
+        speed = pkg["speed_mbps"] if speed_setting and speed_setting["value"] == "1" else None
+        sid = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,speed_mbps,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,?,1)", (cid,pid,pkg["name"],pkg["price"],pkg["duration_value"],pkg["duration_unit"],pkg["max_devices"],speed,subscription.stamp(now),subscription.stamp(end),subscription.stamp(now))).lastrowid
         db.execute("INSERT INTO reconnection_codes(customer_id,subscription_id,code,created_at,expires_at) VALUES(?,?,?,?,?)", (cid,sid,subscription.new_code(db),subscription.stamp(),subscription.stamp(end)))
         db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('admin','subscription.manual',?,?)", (str(sid),subscription.stamp()))
         db.commit()

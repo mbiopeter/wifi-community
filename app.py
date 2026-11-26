@@ -20,8 +20,6 @@ def create_app():
     production = __import__("os").getenv("APP_ENV", "development") == "production"
     if production and (app.config["SECRET_KEY"] == "dev-only-change-me" or len(app.config["SECRET_KEY"]) < 32):
         raise RuntimeError("Production requires APP_SECRET_KEY with at least 32 characters")
-    if production and app.config["NETWORK_MODE"] == "mock":
-        raise RuntimeError("Mock network authorization is forbidden in production; configure and test a real router adapter")
     init_db(app)
     with app.app_context():
         db = connect()
@@ -34,10 +32,22 @@ def create_app():
             db.commit()
             if inserted and not app.config["ADMIN_PASSWORD"]:
                 app.logger.warning("Generated initial admin password (show once): %s", password)
-        for key, value in (("wifi_name", app.config["WIFI_NAME"]), ("support_phone", app.config["SUPPORT_PHONE"]), ("support_email", app.config["SUPPORT_EMAIL"]), ("auto_resolve", "0")):
+        for key, value in (("wifi_name", app.config["WIFI_NAME"]), ("support_phone", app.config["SUPPORT_PHONE"]), ("support_email", app.config["SUPPORT_EMAIL"]), ("auto_resolve", "0"), ("allow_package_speed", "0"), ("auto_apply_network_settings", "1"), ("dns_primary", "1.1.1.1"), ("dns_secondary", "1.0.0.1"), ("family_safety_enabled", "0"), ("family_dns_primary", "1.1.1.3"), ("family_dns_secondary", "1.0.0.3")):
             db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, value))
         db.commit()
+        from services.credentials import migrate_legacy_router_secret
+        migrate_legacy_router_secret(db)
         if production:
+            router_settings = {row["key"]: row["value"] for row in db.execute("SELECT key,value FROM settings WHERE key IN ('router_mode','router_host','router_username','router_password','router_api_ssl')").fetchall()}
+            if len(app.config["ROUTER_CREDENTIAL_KEY"]) < 32:
+                raise RuntimeError("Production requires ROUTER_CREDENTIAL_KEY with at least 32 characters")
+            if not all(router_settings.get(key) for key in ("router_mode", "router_host", "router_username", "router_password")) or router_settings.get("router_mode") != "mikrotik":
+                raise RuntimeError("Production requires a configured MikroTik RouterOS REST connection")
+            if router_settings.get("router_api_ssl", "1") != "1":
+                raise RuntimeError("Production requires HTTPS for the RouterOS REST connection")
+            if not router_settings["router_password"].startswith("enc:v1:"):
+                raise RuntimeError("Production requires the stored RouterOS password to be encrypted")
+            app.config["NETWORK_MODE"] = "mikrotik"
             saved = {row["key"]: row["value"] for row in db.execute("SELECT key,value FROM settings WHERE key IN ('package_paystack_secret_key','package_paystack_webhook_secret')").fetchall()}
             effective_package_key = saved.get("package_paystack_secret_key") or app.config["PAYSTACK_SECRET_KEY"]
             if app.config["PAYMENT_MODE"] == "live" and not effective_package_key.startswith("sk_live_"):
@@ -76,7 +86,12 @@ def create_app():
 
     @app.get("/health")
     def health():
-        return jsonify(ok=True, network_mode=app.config["NETWORK_MODE"], paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"]))
+        try:
+            network_health = get_network().health_check()
+        except Exception:
+            app.logger.exception("Network adapter health check failed")
+            return jsonify(ok=False, network_mode=app.config["NETWORK_MODE"], router_reachable=False, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"])), 503
+        return jsonify(ok=True, network_mode=app.config["NETWORK_MODE"], router_reachable=bool(network_health.get("ok")), router=network_health, paystack_configured=bool(app.config["PAYSTACK_SECRET_KEY"]))
 
     @app.cli.command("expire-subscriptions")
     def expire_subscriptions():

@@ -56,7 +56,7 @@ def activate(db, payment, verified=True, manual=False):
     pkg = payment
     start = now()
     end = expiry(start, pkg["duration_value"], pkg["duration_unit"])
-    cur = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,?)", (payment["customer_id"], payment["package_id"], pkg["package_name"], pkg["amount"], pkg["duration_value"], pkg["duration_unit"], pkg["max_devices"], stamp(start), stamp(end), stamp(start), int(manual)))
+    cur = db.execute("INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,speed_mbps,starts_at,expires_at,created_at,manual) VALUES(?,?,'active',?,?,?,?,?,?,?,?,?,?)", (payment["customer_id"], payment["package_id"], pkg["package_name"], pkg["amount"], pkg["duration_value"], pkg["duration_unit"], pkg["max_devices"], pkg["speed_mbps"], stamp(start), stamp(end), stamp(start), int(manual)))
     sid = cur.lastrowid
     code = new_code(db)
     db.execute("INSERT INTO reconnection_codes(customer_id,subscription_id,code,created_at,expires_at) VALUES(?,?,?,?,?)", (payment["customer_id"], sid, code, stamp(), stamp(end)))
