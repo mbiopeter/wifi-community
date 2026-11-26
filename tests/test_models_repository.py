@@ -1,11 +1,12 @@
 import sqlite3
+import pytest
 
 from flask import Flask
 
 from config import Config
-from database import SCHEMA, transaction
-from models import Package, PrivateOffer, Setting
-from repositories import SQLiteRepository
+from database import SCHEMA, connect, init_db, transaction
+from models import Package, PrivateOffer, Setting, Tenant
+from repositories import SQLiteRepository, TenantScopedRepository
 from routes.admin import bp as admin_bp
 from database import init_db
 
@@ -82,19 +83,76 @@ def test_transaction_rolls_back_nested_work_without_ending_outer_transaction():
     connection.close()
 
 
+def test_tenant_scoped_repository_hides_and_rejects_other_tenant_records():
+    repo = repository()
+    tenant_two = repo.create(Tenant(slug="second", name="Second", created_at="now"))
+    first = TenantScopedRepository(repo, 1)
+    second = TenantScopedRepository(repo, tenant_two.id)
+
+    package = second.create(Package(name="Tenant two pass", price=50, created_at="now", tenant_id=1))
+    assert package.tenant_id == tenant_two.id
+    assert second.get(Package, package.id) == package
+    assert first.get(Package, package.id) is None
+    assert first.list(Package) == []
+    assert not first.delete(Package, package.id)
+
+
+def test_legacy_customer_rows_migrate_into_default_tenant(tmp_path):
+    database_path = tmp_path / "legacy.sqlite"
+    legacy = sqlite3.connect(database_path)
+    legacy.execute("CREATE TABLE customers(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, full_name TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)")
+    legacy.execute("INSERT INTO customers(id,phone,full_name,created_at) VALUES(7,'+254712345678','Existing customer','legacy-time')")
+    legacy.commit()
+    legacy.close()
+
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    app.config.update(DATABASE=database_path, TIMEZONE="UTC", APP_NAME="Test network")
+    init_db(app)
+    with app.app_context():
+        from database import connect
+        db = connect()
+        row = db.execute("SELECT id,phone,full_name,tenant_id FROM customers WHERE id=7").fetchone()
+        assert tuple(row) == (7, "+254712345678", "Existing customer", 1)
+        assert db.execute("SELECT name FROM tenants WHERE id=1").fetchone()["name"] == "Test network"
+        assert db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()[-1]["version"] == 2
+
+
+def test_database_rejects_cross_tenant_subscription_relationship(tmp_path):
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    app.config.update(DATABASE=tmp_path / "tenant-relations.sqlite", TIMEZONE="UTC")
+    init_db(app)
+    with app.app_context():
+        db = connect()
+        now = "2026-01-01T00:00:00+00:00"
+        tenant_two = db.execute("INSERT INTO tenants(slug,name,created_at) VALUES('second','Second',?)", (now,)).lastrowid
+        customer_id = db.execute("INSERT INTO customers(phone,created_at) VALUES('+254712345678',?)", (now,)).lastrowid
+        package_id = db.execute("INSERT INTO packages(name,price,duration_value,duration_unit,max_devices,created_at) VALUES('Daily',50,1,'days',1,?)", (now,)).lastrowid
+        with pytest.raises(sqlite3.IntegrityError, match="tenant relationship mismatch"):
+            db.execute(
+                "INSERT INTO subscriptions(customer_id,package_id,status,package_name,price,duration_value,duration_unit,max_devices,starts_at,expires_at,created_at,tenant_id) VALUES(?,?,'active','Daily',50,1,'days',1,?,?,?,?)",
+                (customer_id, package_id, now, now, now, tenant_two),
+            )
+
+
 def admin_client(database_path):
     app = Flask(__name__)
     app.config.from_object(Config)
     app.config.update(DATABASE=database_path, SECRET_KEY="test-secret-key", NETWORK_MODE="mock", SYSTEM_FREE_DAYS=36500)
     init_db(app)
-    connection = sqlite3.connect(database_path)
-    connection.execute("UPDATE system_subscription SET paid_until='2099-01-01T00:00:00+00:00' WHERE id=1")
-    connection.commit()
-    connection.close()
+    with app.app_context():
+        connection = connect()
+        connection.execute("UPDATE system_subscription SET paid_until='2099-01-01T00:00:00+00:00' WHERE id=1")
+        connection.execute("INSERT INTO admins(id,username,password_hash,created_at) VALUES(1,'test-admin','test-hash','now')")
+        connection.execute("INSERT INTO tenant_memberships(tenant_id,admin_id,role,created_at) VALUES(1,1,'network_owner','now')")
+        connection.commit()
     app.register_blueprint(admin_bp)
     client = app.test_client()
     with client.session_transaction() as session:
         session["admin_id"] = 1
+        session["tenant_id"] = 1
+        session["role"] = "network_owner"
         session["csrf"] = "test-csrf"
     return client
 

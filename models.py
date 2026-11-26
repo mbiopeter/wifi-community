@@ -37,12 +37,35 @@ class Admin(Model):
 
 
 @dataclass
+class Tenant(Model):
+    __table__: ClassVar[str] = "tenants"
+    slug: str = ""
+    name: str = ""
+    status: str = "active"
+    created_at: str = ""
+    id: int | None = None
+
+
+@dataclass
+class TenantMembership(Model):
+    __table__: ClassVar[str] = "tenant_memberships"
+    __pk__: ClassVar[str] = "id"
+    tenant_id: int = 1
+    admin_id: int = 0
+    role: str = "administrator"
+    active: int = 1
+    created_at: str = ""
+    id: int | None = None
+
+
+@dataclass
 class Customer(Model):
     __table__: ClassVar[str] = "customers"
     phone: str = ""
     full_name: str = ""
     active: int = 1
     created_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -59,6 +82,7 @@ class Package(Model):
     active: int = 1
     archived: int = 0
     created_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -71,6 +95,7 @@ class PrivateOffer(Model):
     description: str = ""
     active: int = 1
     created_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -90,6 +115,7 @@ class Subscription(Model):
     expires_at: str = ""
     created_at: str = ""
     manual: int = 0
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -118,6 +144,7 @@ class Payment(Model):
     message: str = ""
     created_at: str = ""
     updated_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -131,6 +158,7 @@ class Device(Model):
     blocked: int = 0
     authorized: int = 0
     last_seen: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -144,6 +172,7 @@ class ReconnectionCode(Model):
     created_at: str = ""
     expires_at: str = ""
     last_used_at: str | None = None
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -160,6 +189,7 @@ class NetworkSession(Model):
     status: str = "active"
     upload_bytes: int = 0
     download_bytes: int = 0
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -178,6 +208,7 @@ class AuditLog(Model):
     action: str = ""
     detail: str = ""
     created_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -186,6 +217,7 @@ class WebhookEvent(Model):
     __table__: ClassVar[str] = "webhook_events"
     event_key: str = ""
     received_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 
@@ -222,6 +254,7 @@ class Expense(Model):
     amount: float = 0
     notes: str = ""
     created_at: str = ""
+    tenant_id: int = 1
     id: int | None = None
 
 

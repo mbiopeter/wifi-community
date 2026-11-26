@@ -104,6 +104,56 @@ class SQLiteRepository:
         self.connection.rollback()
 
 
+class TenantScopedRepository:
+    """Apply tenant ownership checks to repository model operations."""
+
+    def __init__(self, repository: Repository, tenant_id: int):
+        self.repository = repository
+        self.tenant_id = int(tenant_id)
+
+    @staticmethod
+    def _tenant_owned(model_type):
+        return "tenant_id" in {field.name for field in fields(model_type)}
+
+    def get(self, model_type: type[ModelType], item_id: int | str) -> ModelType | None:
+        model = self.repository.get(model_type, item_id)
+        if model is not None and self._tenant_owned(model_type) and model.tenant_id != self.tenant_id:
+            return None
+        return model
+
+    def list(self, model_type: type[ModelType], *, filters: dict | None = None,
+             order_by: str | None = None, descending: bool = False,
+             limit: int | None = None) -> list[ModelType]:
+        filters = dict(filters or {})
+        if self._tenant_owned(model_type):
+            if "tenant_id" in filters and int(filters["tenant_id"]) != self.tenant_id:
+                return []
+            filters["tenant_id"] = self.tenant_id
+        return self.repository.list(model_type, filters=filters, order_by=order_by, descending=descending, limit=limit)
+
+    def create(self, model: ModelType) -> ModelType:
+        if self._tenant_owned(type(model)):
+            # Ownership comes from the trusted request scope, never the submitted model.
+            model.tenant_id = self.tenant_id
+        return self.repository.create(model)
+
+    def update(self, model: Model) -> bool:
+        if self._tenant_owned(type(model)) and model.tenant_id != self.tenant_id:
+            return False
+        return self.repository.update(model)
+
+    def delete(self, model_type: type[Model], item_id: int | str) -> bool:
+        if self._tenant_owned(model_type) and self.get(model_type, item_id) is None:
+            return False
+        return self.repository.delete(model_type, item_id)
+
+    def commit(self) -> None:
+        self.repository.commit()
+
+    def rollback(self) -> None:
+        self.repository.rollback()
+
+
 _PROVIDERS = {}
 
 
@@ -116,7 +166,7 @@ def register_repository_provider(name: str, factory) -> None:
 
 def get_repository() -> Repository:
     """Resolve the configured provider; SQLite remains the default."""
-    from flask import current_app, g
+    from flask import current_app, g, session
     from database import connect
 
     if "repository" not in g:
@@ -124,7 +174,10 @@ def get_repository() -> Repository:
         if provider == "sqlite":
             g.repository = SQLiteRepository(connect())
         elif provider in _PROVIDERS:
-            g.repository = _PROVIDERS[provider](current_app.config)
+            base = _PROVIDERS[provider](current_app.config)
         else:
             raise RuntimeError(f"No repository provider is registered for: {provider}")
+        if provider == "sqlite":
+            base = g.repository
+        g.repository = TenantScopedRepository(base, session.get("tenant_id", 1))
     return g.repository

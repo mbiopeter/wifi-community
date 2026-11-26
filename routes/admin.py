@@ -90,10 +90,43 @@ def _system_subscription_status(db):
     }
 
 
+def ensure_default_membership(db, admin):
+    """Assign a pre-tenant administrator to the migrated default tenant once."""
+    exists = db.execute("SELECT 1 FROM tenant_memberships WHERE admin_id=? LIMIT 1", (admin["id"],)).fetchone()
+    if exists:
+        return
+    db.execute(
+        "INSERT OR IGNORE INTO tenant_memberships(tenant_id,admin_id,role,active,created_at) "
+        "SELECT 1,id,'network_owner',active,created_at FROM admins WHERE id=?",
+        (admin["id"],),
+    )
+    db.commit()
+
+
+def active_tenant_membership():
+    """Validate the signed session's tenant against its current membership."""
+    admin_id = session.get("admin_id")
+    tenant_id = session.get("tenant_id")
+    if not admin_id or not tenant_id:
+        return False
+    row = connect().execute(
+        "SELECT tm.role FROM tenant_memberships tm JOIN tenants t ON t.id=tm.tenant_id "
+        "WHERE tm.admin_id=? AND tm.tenant_id=? AND tm.active=1 AND t.status='active'",
+        (admin_id, tenant_id),
+    ).fetchone()
+    if not row:
+        return False
+    session["role"] = row["role"]
+    return True
+
+
 def login_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
         if not session.get("admin_id"):
+            return redirect(url_for("admin.login"))
+        if not active_tenant_membership():
+            session.clear()
             return redirect(url_for("admin.login"))
         if _system_subscription_status(connect())["locked"]:
             return "System subscription expired. Open the Next.js admin dashboard to renew access.", 402
@@ -111,8 +144,15 @@ def login():
         db = connect()
         row = db.execute("SELECT * FROM admins WHERE username=? AND active=1", (request.form.get("username", ""),)).fetchone()
         if row and check_password_hash(row["password_hash"], request.form.get("password", "")):
+            ensure_default_membership(db, row)
+            membership = db.execute("SELECT tenant_id,role FROM tenant_memberships WHERE admin_id=? AND active=1 ORDER BY tenant_id LIMIT 1", (row["id"],)).fetchone()
+            if not membership:
+                flash("This administrator is not assigned to an active network", "error")
+                return render_template("admin/login.html"), 403
             session.clear()
             session["admin_id"] = row["id"]
+            session["tenant_id"] = membership["tenant_id"]
+            session["role"] = membership["role"]
             session["csrf"] = __import__("secrets").token_urlsafe(24)
             return redirect(url_for("admin.dashboard"))
         flash("Username or password is incorrect", "error")
@@ -146,6 +186,9 @@ def api_admin_required(fn):
         from flask import jsonify
         if not session.get("admin_id"):
             return jsonify(error="Administrator sign-in required"), 401
+        if not active_tenant_membership():
+            session.clear()
+            return jsonify(error="Administrator is not assigned to an active network"), 403
         allowed_while_locked = {
             "admin.api_system_subscription", "admin.api_system_subscription_charge",
             "admin.api_system_subscription_payment", "admin.api_system_subscription_reconcile",
@@ -429,8 +472,15 @@ def api_session():
     row = connect().execute("SELECT * FROM admins WHERE username=? AND active=1", (body.get("username", ""),)).fetchone()
     if not row or not check_password_hash(row["password_hash"], body.get("password", "")):
         return jsonify(error="Username or password is incorrect"), 401
+    db = connect()
+    ensure_default_membership(db, row)
+    membership = db.execute("SELECT tenant_id,role FROM tenant_memberships WHERE admin_id=? AND active=1 ORDER BY tenant_id LIMIT 1", (row["id"],)).fetchone()
+    if not membership:
+        return jsonify(error="This administrator is not assigned to an active network"), 403
     session.clear()
     session["admin_id"] = row["id"]
+    session["tenant_id"] = membership["tenant_id"]
+    session["role"] = membership["role"]
     session["csrf"] = secrets.token_urlsafe(24)
     return jsonify(ok=True, csrf=session["csrf"], username=row["username"])
 
