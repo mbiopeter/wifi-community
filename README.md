@@ -278,7 +278,7 @@ The admin **System reset and database cleanup** section can clear supported tabl
 
 Back up before destructive maintenance. Stop the app first or use SQLite's online backup API so a live WAL database is copied consistently:
 
-Use the included helper for a verified online backup. Set `DATABASE_BACKUP_DIR` to a persistent, access-controlled location; schedule the command with the host's task scheduler or cron. Keep copies off the application host and regularly test restore:
+Use the included helper for a verified online backup. Set `DATABASE_BACKUP_DIR` (default `database/backups`) to a persistent, access-controlled location; schedule the command with the host's task scheduler or cron. Keep copies off the application host and regularly test restore:
 
 ```powershell
 python scripts/backup_database.py
