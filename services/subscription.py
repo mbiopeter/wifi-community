@@ -1,9 +1,11 @@
 """Subscription dates, validation, code generation and expiry."""
 import secrets
+import socket
+import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from flask import current_app
-from database import connect
+from database import connect, transaction
 
 
 def now():
@@ -67,13 +69,54 @@ def activate(db, payment, verified=True, manual=False):
 def enforce_expirations(adapter):
     db = connect()
     expire_pending_payments(db)
-    expired = db.execute("SELECT * FROM subscriptions WHERE status='active' AND expires_at<=?", (stamp(),)).fetchall()
-    for sub in expired:
-        devices = db.execute("SELECT * FROM devices WHERE customer_id=? AND authorized=1", (sub["customer_id"],)).fetchall()
-        for device in devices:
-            adapter.revoke(device["mac"])
-            db.execute("UPDATE devices SET authorized=0 WHERE id=?", (device["id"],))
-        db.execute("UPDATE subscriptions SET status='expired' WHERE id=?", (sub["id"],))
-        db.execute("UPDATE reconnection_codes SET status='expired' WHERE subscription_id=? AND status='active'", (sub["id"],))
-        db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('system','subscription.expired',?,?)", (str(sub["id"]), stamp()))
-    db.commit()
+    owner = f"{socket.gethostname()}:{uuid.uuid4().hex}"
+    acquired = False
+    with transaction(db, immediate=True):
+        lease = db.execute("SELECT expires_at FROM worker_leases WHERE name='subscription-expiry'").fetchone()
+        if not lease or lease["expires_at"] <= stamp():
+            db.execute("INSERT INTO worker_leases(name,owner,expires_at) VALUES('subscription-expiry',?,?) ON CONFLICT(name) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at", (owner, stamp(now() + timedelta(seconds=45))))
+            acquired = True
+    if not acquired:
+        return {"skipped": True, "expired": 0, "retrying": 0}
+    expired_count = retrying = 0
+    try:
+        current = stamp()
+        expired = db.execute("SELECT * FROM subscriptions WHERE status='active' AND expires_at<=?", (current,)).fetchall()
+        try:
+            sessions = adapter.sessions()
+            active_macs = {str(row.get("mac", "")).upper() for row in sessions}
+        except Exception:
+            active_macs = set()
+        for sub in expired:
+            devices = db.execute("SELECT * FROM devices WHERE customer_id=? AND authorized=1", (sub["customer_id"],)).fetchall()
+            failed = False
+            for device in devices:
+                retry = db.execute("SELECT attempts,next_attempt_at FROM network_operation_retries WHERE device_id=?", (device["id"],)).fetchone()
+                if retry and retry["next_attempt_at"] > current:
+                    failed = True
+                    continue
+                try:
+                    adapter.revoke(device["mac"])
+                    if device["mac"].upper() in active_macs:
+                        adapter.disconnect(device["mac"])
+                    with transaction(db):
+                        db.execute("UPDATE devices SET authorized=0 WHERE id=?", (device["id"],))
+                        db.execute("DELETE FROM network_operation_retries WHERE device_id=?", (device["id"],))
+                except Exception as exc:
+                    attempts = (retry["attempts"] if retry else 0) + 1
+                    delay = min(3600, 5 * (2 ** min(attempts - 1, 9)))
+                    with transaction(db):
+                        db.execute("INSERT INTO network_operation_retries(device_id,attempts,next_attempt_at,last_error,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET attempts=excluded.attempts,next_attempt_at=excluded.next_attempt_at,last_error=excluded.last_error,updated_at=excluded.updated_at", (device["id"], attempts, stamp(now() + timedelta(seconds=delay)), str(exc)[:500], stamp()))
+                    failed = True
+                    retrying += 1
+            if failed:
+                continue
+            with transaction(db):
+                db.execute("UPDATE subscriptions SET status='expired' WHERE id=? AND status='active'", (sub["id"],))
+                db.execute("UPDATE reconnection_codes SET status='expired' WHERE subscription_id=? AND status='active'", (sub["id"],))
+                db.execute("INSERT INTO audit_logs(actor,action,detail,created_at) VALUES('system','subscription.expired',?,?)", (str(sub["id"]), stamp()))
+            expired_count += 1
+        return {"skipped": False, "expired": expired_count, "retrying": retrying}
+    finally:
+        with transaction(db, immediate=True):
+            db.execute("DELETE FROM worker_leases WHERE name='subscription-expiry' AND owner=?", (owner,))

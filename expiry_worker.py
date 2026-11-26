@@ -6,10 +6,10 @@ from services.network import get_network
 
 
 def run():
-    adapter = get_network()
     while True:
         try:
             with app.app_context():
+                adapter = get_network()
                 subscription.enforce_expirations(adapter)
         except Exception:
             app.logger.exception("Subscription expiry sweep failed")

@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS network_sessions(id INTEGER PRIMARY KEY, device_id IN
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tenant_settings(tenant_id INTEGER NOT NULL REFERENCES tenants(id), key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(tenant_id,key));
 CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_leases(name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS network_operation_retries(device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, last_error TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_leases(name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS network_operation_retries(device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, last_error TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT DEFAULT '', created_at TEXT NOT NULL, tenant_id INTEGER NOT NULL DEFAULT 1 REFERENCES tenants(id));
 CREATE TABLE IF NOT EXISTS webhook_events(id INTEGER PRIMARY KEY, event_key TEXT UNIQUE NOT NULL, received_at TEXT NOT NULL, tenant_id INTEGER NOT NULL DEFAULT 1 REFERENCES tenants(id));
 CREATE TABLE IF NOT EXISTS system_subscription(id INTEGER PRIMARY KEY CHECK(id=1), installed_at TEXT NOT NULL, paid_until TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
@@ -154,6 +158,8 @@ def init_db(app):
             db.execute("INSERT OR IGNORE INTO tenant_memberships(tenant_id,admin_id,role,active,created_at) SELECT 1,id,'network_owner',active,created_at FROM admins")
             db.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(1,?)", (now,))
             db.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(2,?)", (now,))
+            db.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(3,?)", (now,))
+            db.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(4,?)", (now,))
         db.execute("INSERT OR IGNORE INTO system_subscription(id,installed_at,paid_until,updated_at) VALUES(1,?,'',?)", (now, now))
         db.commit()
     app.teardown_appcontext(close_db)

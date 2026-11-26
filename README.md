@@ -132,7 +132,7 @@ $env:BACKEND_URL = "http://127.0.0.1:5000"
 npm.cmd run dev
 ```
 
-The expiry worker checks active Wi-Fi subscriptions and pending payment prompts every 5 seconds. Payment prompts are marked failed once they have been pending for two minutes. If Flask is started manually, the worker must be started separately.
+The expiry worker checks active Wi-Fi subscriptions and pending payment prompts every 5 seconds. An SQLite lease prevents simultaneous expiry sweeps; expired subscriptions stay active until device revocation succeeds. Failed router revocations are retried with exponential backoff (up to one hour), and active sessions are reconciled before expiry is recorded. A crashed worker's lease expires after 45 seconds. Payment prompts are marked failed after four minutes. If Flask is started manually, the worker must be started separately.
 
 ## Environment configuration
 

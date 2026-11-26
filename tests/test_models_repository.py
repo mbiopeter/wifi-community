@@ -115,7 +115,7 @@ def test_legacy_customer_rows_migrate_into_default_tenant(tmp_path):
         row = db.execute("SELECT id,phone,full_name,tenant_id FROM customers WHERE id=7").fetchone()
         assert tuple(row) == (7, "+254712345678", "Existing customer", 1)
         assert db.execute("SELECT name FROM tenants WHERE id=1").fetchone()["name"] == "Test network"
-        assert db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()[-1]["version"] == 2
+        assert db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()[-1]["version"] == 4
 
 
 def test_database_rejects_cross_tenant_subscription_relationship(tmp_path):
