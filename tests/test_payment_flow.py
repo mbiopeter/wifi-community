@@ -1,11 +1,14 @@
 import hashlib
 import hmac
 import re
+import pytest
 
 from config import Config
 from database import connect
 from app import create_app
 from services import subscription
+from services import payment
+from services import system_subscription
 
 
 def configured_app(tmp_path, monkeypatch):
@@ -75,6 +78,46 @@ def test_unverified_payment_and_bad_signature_do_not_activate(tmp_path, monkeypa
         assert connect().execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0] == 0
 
 
+def test_paystack_success_validation_rejects_reference_amount_and_currency_mismatch():
+    valid = {"reference": "AB12CD34EF", "status": "success", "amount": 7000, "currency": "KES"}
+    payment.validate_successful_transaction(valid, "AB12CD34EF", 70)
+
+    for update in (
+        {"reference": "OTHERREF12"},
+        {"amount": "NaN"},
+        {"amount": 7001},
+        {"currency": "USD"},
+    ):
+        transaction = {**valid, **update}
+        with pytest.raises(payment.PaystackError):
+            payment.validate_successful_transaction(transaction, "AB12CD34EF", 70)
+
+
+def test_signed_invalid_webhook_json_shape_is_rejected(tmp_path, monkeypatch):
+    app = configured_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    body = b'[]'
+    signature = hmac.new(b"whsec_fake", body, hashlib.sha512).hexdigest()
+    response = client.post("/webhooks/paystack", data=body, headers={"Paystack-Signature": signature})
+    assert response.status_code == 400
+
+
+def test_system_payment_rejects_mismatched_paystack_reference(tmp_path, monkeypatch):
+    app = configured_app(tmp_path, monkeypatch)
+    reference = "SYS123456789"
+    monkeypatch.setattr(system_subscription, "refresh_system_subscription_config", lambda config: config.update(SYSTEM_SUBSCRIPTION_PAYSTACK_SECRET_KEY="sk_system_test"))
+    monkeypatch.setattr(payment, "verify", lambda value, **kwargs: {"reference": "OTHER123456", "status": "success", "amount": 100000, "currency": "KES"})
+
+    with app.app_context():
+        db = connect()
+        now = subscription.stamp()
+        db.execute("INSERT INTO system_subscription_payments(reference,phone,amount,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)", (reference, "+254712345678", 1000, now, now))
+        db.commit()
+        status, _ = system_subscription.verify_payment(db, reference)
+        assert status == "failed"
+        assert db.execute("SELECT status FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()["status"] == "pending"
+
+
 def test_valid_webhook_verifies_and_is_idempotent(tmp_path, monkeypatch):
     import routes.customer as customer
 
@@ -89,6 +132,29 @@ def test_valid_webhook_verifies_and_is_idempotent(tmp_path, monkeypatch):
     signature = hmac.new(b"whsec_fake", body, hashlib.sha512).hexdigest()
     headers = {"Content-Type": "application/json", "Paystack-Signature": signature}
     assert client.post("/webhooks/paystack", data=body, headers=headers).status_code == 200
+    assert client.post("/webhooks/paystack", data=body, headers=headers).status_code == 200
+    with app.app_context():
+        assert connect().execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0] == 1
+
+
+def test_webhook_retries_after_transient_unverified_response(tmp_path, monkeypatch):
+    import routes.customer as customer
+
+    app = configured_app(tmp_path, monkeypatch)
+    package_id = add_package(app)
+    monkeypatch.setattr(customer.payment, "charge", lambda *args, **kwargs: {"status": "pay_offline"})
+    client = app.test_client()
+    started = client.post("/api/payments", json={"package_id": package_id, "phone": "0712345678"})
+    reference = started.json["reference"]
+    body = (f'{{"id":"retry-{reference}","event":"charge.success","data":{{"reference":"{reference}"}}}}').encode()
+    headers = {"Content-Type": "application/json", "Paystack-Signature": hmac.new(b"whsec_fake", body, hashlib.sha512).hexdigest()}
+
+    monkeypatch.setattr(customer.payment, "verify", lambda value: {"reference": value, "status": "pending", "amount": 7000, "currency": "KES"})
+    assert client.post("/webhooks/paystack", data=body, headers=headers).status_code == 503
+    with app.app_context():
+        assert connect().execute("SELECT COUNT(*) FROM webhook_events WHERE event_key=?", ("internet:retry-" + reference,)).fetchone()[0] == 0
+
+    monkeypatch.setattr(customer.payment, "verify", lambda value: {"reference": value, "status": "success", "amount": 7000, "currency": "KES"})
     assert client.post("/webhooks/paystack", data=body, headers=headers).status_code == 200
     with app.app_context():
         assert connect().execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0] == 1

@@ -1,4 +1,5 @@
 """Paystack Charge and transaction verification client."""
+from decimal import Decimal, InvalidOperation
 import requests
 from flask import current_app
 from database import connect
@@ -8,6 +9,31 @@ class PaystackError(RuntimeError):
     def __init__(self, message, uncertain=False):
         super().__init__(message)
         self.uncertain = uncertain
+
+
+def validate_transaction_reference(data, reference):
+    """Reject malformed verification payloads and references for another charge."""
+    if not isinstance(data, dict):
+        raise PaystackError("Paystack returned an invalid transaction record", uncertain=True)
+    if data.get("reference") != reference:
+        raise PaystackError("Paystack reference mismatch")
+
+
+def validate_successful_transaction(data, reference, expected_amount):
+    """Validate Paystack's success state, reference, amount, and currency."""
+    validate_transaction_reference(data, reference)
+    if str(data.get("status", "")).lower() != "success":
+        raise PaystackError("Paystack has not confirmed this transaction")
+    try:
+        amount = Decimal(str(data.get("amount")))
+    except (InvalidOperation, TypeError, ValueError):
+        raise PaystackError("Paystack returned an invalid transaction amount") from None
+    if not amount.is_finite() or amount != Decimal(int(round(float(expected_amount) * 100))):
+        raise PaystackError("Verified amount does not match this purchase")
+    if str(data.get("currency", "")).upper() != "KES":
+        raise PaystackError("Verified currency does not match this purchase")
+    if data.get("customer") is not None and not isinstance(data["customer"], dict):
+        raise PaystackError("Paystack returned an invalid customer record", uncertain=True)
 
 
 def request(method, path, *, secret_key=None, **kwargs):
@@ -55,7 +81,8 @@ def charge(email, phone, amount, reference, metadata, *, secret_key=None):
 
 
 def verify(reference, *, secret_key=None):
-    return request("GET", f"/transaction/verify/{reference}", secret_key=secret_key)
+    from urllib.parse import quote
+    return request("GET", f"/transaction/verify/{quote(str(reference), safe='')}", secret_key=secret_key)
 
 
 def list_transactions(*, secret_key=None, **params):

@@ -3,11 +3,12 @@ import secrets
 import hmac
 import hashlib
 import string
+import sqlite3
 from datetime import timedelta, timezone
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Blueprint, current_app, jsonify, render_template, request
-from database import connect
+from database import connect, transaction
 from services import payment, subscription
 from services.system_subscription import is_active as system_subscription_active
 from services.network import get_network
@@ -154,33 +155,39 @@ def verify_and_apply(ref):
         if pay["mpesa_reference"] and pay["paid_at"]:
             return pay, None
         result = payment.verify(ref)
-        if result.get("reference") != ref or result.get("status") != "success":
+        try:
+            payment.validate_successful_transaction(result, ref, pay["amount"])
+        except payment.PaystackError as exc:
+            return pay, str(exc)
+        if not result.get("receipt_number") and not result.get("paid_at"):
             return pay, None
-        if int(result.get("amount", -1)) != round(pay["amount"] * 100) or result.get("currency") != "KES":
-            return None, "Verified amount or currency does not match this purchase"
         _save_gateway_receipt(db, ref, result)
         return db.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone(), None
     result = payment.verify(ref)
+    try:
+        payment.validate_transaction_reference(result, ref)
+    except payment.PaystackError as exc:
+        return None, str(exc)
     subscription.expire_pending_payments(db)
     pay = db.execute("SELECT p.*,c.active customer_active FROM payments p JOIN customers c ON c.id=p.customer_id WHERE p.reference=?", (ref,)).fetchone()
     timed_out = pay["status"] == "failed" and str(pay["message"] or "").startswith("Payment timed out after 4 minutes")
-    if pay["status"] != "pending" and not (timed_out and result.get("status") == "success"):
+    if pay["status"] != "pending" and not (timed_out and str(result.get("status", "")).lower() == "success"):
         return pay, None
-    if result.get("reference") != ref:
-        raise payment.PaystackError("Paystack reference mismatch")
-    if result.get("status") != "success":
+    if str(result.get("status", "")).lower() != "success":
         state = str(result.get("status", "pending")).lower()
         mapped = "failed" if state in ("failed", "abandoned", "reversed") else "pending"
         if state in ("abandoned", "cancelled", "expired"):
             mapped = state
-        message = result.get("gateway_response", "Payment not complete")[:240]
+        message = str(result.get("gateway_response") or "Payment not complete")[:240]
         db.execute("UPDATE payments SET status=?,message=?,updated_at=? WHERE reference=?", (mapped, message, subscription.stamp(), ref))
         db.commit()
         return db.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone(), None
-    if int(result.get("amount", -1)) != round(pay["amount"] * 100) or result.get("currency") != "KES":
-        db.execute("UPDATE payments SET status='failed',message='Amount/currency verification mismatch',updated_at=? WHERE reference=?", (subscription.stamp(), ref))
+    try:
+        payment.validate_successful_transaction(result, ref, pay["amount"])
+    except payment.PaystackError as exc:
+        db.execute("UPDATE payments SET status='failed',message=?,updated_at=? WHERE reference=? AND status IN ('pending','failed')", (str(exc)[:240], subscription.stamp(), ref))
         db.commit()
-        return None, "Verified amount or currency does not match this purchase"
+        return None, str(exc)
     if not pay["customer_active"]:
         return None, "Customer account is suspended"
     gateway_phone = (result.get("customer") or {}).get("phone")
@@ -192,21 +199,21 @@ def verify_and_apply(ref):
             return None, "Verified phone number is invalid"
     _save_gateway_receipt(db, ref, result)
     try:
-        db.execute("BEGIN IMMEDIATE")
-        pay = db.execute("SELECT p.* FROM payments p WHERE p.reference=?", (ref,)).fetchone()
-        timed_out = pay["status"] == "failed" and str(pay["message"] or "").startswith("Payment timed out after 4 minutes")
-        if pay["status"] != "pending" and not timed_out:
-            db.rollback()
-            return pay, None
-        timeout_cutoff = subscription.stamp(subscription.now() - timedelta(minutes=4))
-        if pay["status"] == "pending" and pay["created_at"] <= timeout_cutoff:
-            db.execute("UPDATE payments SET status='failed',message='Payment timed out after 4 minutes',updated_at=? WHERE id=? AND status='pending'", (subscription.stamp(), pay["id"]))
-            db.commit()
+        with transaction(db, immediate=True):
+            pay = db.execute("SELECT p.* FROM payments p WHERE p.reference=?", (ref,)).fetchone()
+            timed_out = pay["status"] == "failed" and str(pay["message"] or "").startswith("Payment timed out after 4 minutes")
+            if pay["status"] != "pending" and not timed_out:
+                return pay, None
+            customer = db.execute("SELECT active FROM customers WHERE id=?", (pay["customer_id"],)).fetchone()
+            if not customer or not customer["active"]:
+                return None, "Customer account is suspended"
+            timeout_cutoff = subscription.stamp(subscription.now() - timedelta(minutes=4))
+            if pay["status"] == "pending" and pay["created_at"] <= timeout_cutoff:
+                db.execute("UPDATE payments SET status='failed',message='Payment timed out after 4 minutes',updated_at=? WHERE id=? AND status='pending'", (subscription.stamp(), pay["id"]))
+                return db.execute("SELECT * FROM payments WHERE id=?", (pay["id"],)).fetchone(), None
+            subscription.activate(db, pay, verified=True)
+            # Device authorization occurs at reconnect time when the router identifies a MAC.
             return db.execute("SELECT * FROM payments WHERE id=?", (pay["id"],)).fetchone(), None
-        sid = subscription.activate(db, pay, verified=True)
-        db.commit()
-        # Device authorization occurs at reconnect time when the router identifies a MAC.
-        return db.execute("SELECT * FROM payments WHERE id=?", (pay["id"],)).fetchone(), None
     except Exception:
         db.rollback()
         raise
@@ -367,8 +374,12 @@ def webhook():
     refresh_system_subscription_config(current_app.config)
     raw = request.get_data(cache=True)
     signature = request.headers.get("Paystack-Signature", "")
-    event = request.get_json(silent=True) or {}
+    event = request.get_json(silent=True)
+    valid_event = isinstance(event, dict)
+    event = event if valid_event else {}
     data = event.get("data") or {}
+    valid_transaction = isinstance(data, dict)
+    data = data if valid_transaction else {}
     ref = str(data.get("reference", ""))
     system_payment = ref.startswith("SYS")
     if system_payment:
@@ -387,6 +398,10 @@ def webhook():
             valid |= hmac.compare_digest(candidate.lower(), expected)
     if not secret or not valid:
         return jsonify(error="Invalid webhook signature"), 401
+    if not valid_event:
+        return jsonify(error="Invalid webhook payload"), 400
+    if not valid_transaction:
+        return jsonify(error="Invalid webhook transaction"), 400
     if event.get("event") != "charge.success":
         return "", 200
     if not ref:
@@ -396,9 +411,13 @@ def webhook():
     try:
         db.execute("INSERT INTO webhook_events(event_key,received_at) VALUES(?,?)", (event_key, subscription.stamp()))
         db.commit()
-    except Exception:
+    except sqlite3.IntegrityError:
         db.rollback()
         return "", 200
+    except sqlite3.Error:
+        db.rollback()
+        current_app.logger.exception("Unable to record Paystack webhook event")
+        return jsonify(error="Webhook processing is temporarily unavailable"), 503
     try:
         if system_payment:
             from services.system_subscription import verify_payment

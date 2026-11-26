@@ -166,7 +166,7 @@ Copy `.env.example` to `.env` and edit it in the project root. Do not commit `.e
 | `PAYSTACK_WEBHOOK_SECRET` | Signing secret for the internet payment webhook. |
 | `PAYSTACK_BASE_URL` | Paystack API base URL; normally `https://api.paystack.co`. |
 
-The customer flow charges the Wi-Fi/internet owner's Paystack account. Keep these credentials separate from the system-subscription credentials below. The sample `.env.example` also contains `PAYSTACK_PUBLIC_KEY` and `APP_BASE_URL` for compatibility, but the current M-Pesa STK flow does not use them or send a Paystack key to the browser.
+The customer flow charges the Wi-Fi/internet owner's Paystack account. Verification requires the exact payment reference, successful status, expected amount in minor units, and KES currency before a subscription is activated in an immediate SQLite transaction. Webhook event records are idempotent; transient processing failures remove the event marker so Paystack can retry. Keep these credentials separate from the system-subscription credentials below. The sample `.env.example` also contains `PAYSTACK_PUBLIC_KEY` and `APP_BASE_URL` for compatibility, but the current M-Pesa STK flow does not use them or send a Paystack key to the browser.
 
 ### Developer system-subscription payments
 

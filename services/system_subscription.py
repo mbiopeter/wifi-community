@@ -72,11 +72,13 @@ def verify_payment(db, reference, transaction=None):
     subscription.expire_pending_payments(db)
     row = db.execute("SELECT * FROM system_subscription_payments WHERE reference=?", (reference,)).fetchone()
     timed_out = row["status"] == "failed" and str(row["message"] or "").startswith("Payment timed out after 4 minutes")
+    try:
+        payment.validate_transaction_reference(result, reference)
+    except payment.PaystackError as exc:
+        return "failed", str(exc)
     paystack_succeeded = str(result.get("status", "")).lower() == "success"
     if row["status"] != "pending" and not (timed_out and paystack_succeeded):
         return row["status"], row["message"] or "System subscription payment failed"
-    if result.get("reference") != reference:
-        return "failed", "Paystack reference did not match"
     if not paystack_succeeded:
         if timed_out:
             return "failed", row["message"] or "Payment timed out after 4 minutes"
@@ -86,8 +88,10 @@ def verify_payment(db, reference, transaction=None):
         db.execute("UPDATE system_subscription_payments SET status=?,message=?,updated_at=? WHERE reference=?", (mapped, message, subscription.stamp(), reference))
         db.commit()
         return mapped, message
-    if int(result.get("amount", -1)) != round(row["amount"] * 100) or result.get("currency") != "KES":
-        message = "Verified amount/currency mismatch"
+    try:
+        payment.validate_successful_transaction(result, reference, row["amount"])
+    except payment.PaystackError as exc:
+        message = str(exc)
         db.execute("UPDATE system_subscription_payments SET status='failed',message=?,updated_at=? WHERE reference=?", (message, subscription.stamp(), reference))
         db.commit()
         return "failed", message
@@ -161,10 +165,16 @@ def reconcile_payment(db, reference, receipt, phone, amount_minor, sms_paid_at):
     if not key:
         return "unconfigured", "System subscription Paystack credentials are not configured"
     result = payment.verify(reference, secret_key=key)
-    if result.get("reference") != reference or str(result.get("status", "")).lower() != "success":
+    try:
+        payment.validate_transaction_reference(result, reference)
+    except payment.PaystackError as exc:
+        return "failed", str(exc)
+    if str(result.get("status", "")).lower() != "success":
         return "pending", "Paystack has not confirmed this payment yet. Check the M-Pesa receipt and try again shortly."
-    if int(result.get("amount", -1)) != amount_minor or result.get("currency") != "KES":
-        return "failed", "Paystack's verified amount or currency does not match the M-Pesa message."
+    try:
+        payment.validate_successful_transaction(result, reference, row["amount"])
+    except payment.PaystackError as exc:
+        return "failed", f"Paystack's verified amount or currency does not match the M-Pesa message. ({exc})"
     gateway_phone = (result.get("customer") or {}).get("phone")
     if gateway_phone:
         try:
