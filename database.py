@@ -1,7 +1,9 @@
 """SQLite schema and connection helpers."""
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime
+import secrets
 from zoneinfo import ZoneInfo
 from flask import current_app, g
 
@@ -24,9 +26,12 @@ CREATE TABLE IF NOT EXISTS system_subscription_payments(id INTEGER PRIMARY KEY, 
 CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY, expense_date TEXT NOT NULL, category TEXT NOT NULL, amount REAL NOT NULL CHECK(amount > 0), notes TEXT DEFAULT '', created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_customer ON subscriptions(customer_id,status);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions(status,expires_at);
-CREATE INDEX IF NOT EXISTS idx_payments_reference ON payments(reference);
+CREATE INDEX IF NOT EXISTS idx_payments_customer_status ON payments(customer_id,status,created_at);
+CREATE INDEX IF NOT EXISTS idx_payments_subscription ON payments(subscription_id);
 CREATE INDEX IF NOT EXISTS idx_devices_customer ON devices(customer_id);
-CREATE INDEX IF NOT EXISTS idx_codes_code ON reconnection_codes(code,status);
+CREATE INDEX IF NOT EXISTS idx_sessions_subscription_status ON network_sessions(subscription_id,status);
+CREATE INDEX IF NOT EXISTS idx_sessions_device_status ON network_sessions(device_id,status);
+CREATE INDEX IF NOT EXISTS idx_codes_customer_status ON reconnection_codes(customer_id,status);
 CREATE INDEX IF NOT EXISTS idx_system_subscription_payments_reference ON system_subscription_payments(reference);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
 """
@@ -39,8 +44,40 @@ def connect():
         g.db = sqlite3.connect(path, timeout=15)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys=ON")
-        g.db.execute("PRAGMA journal_mode=WAL")
+        g.db.execute("PRAGMA busy_timeout=15000")
+        g.db.execute("PRAGMA synchronous=NORMAL")
     return g.db
+
+
+@contextmanager
+def transaction(db, *, immediate=False):
+    """Run an atomic unit of work, using a savepoint when nested.
+
+    SQLite starts transactions implicitly for writes. Savepoints let a service
+    compose repository operations without accidentally committing its caller's
+    work, while an outer immediate transaction serializes read/modify/write
+    flows such as payment activation.
+    """
+    nested = db.in_transaction
+    savepoint = f"sp_{secrets.token_hex(8)}" if nested else None
+    if nested:
+        db.execute(f'SAVEPOINT "{savepoint}"')
+    elif immediate:
+        db.execute("BEGIN IMMEDIATE")
+    try:
+        yield db
+    except BaseException:
+        if nested:
+            db.execute(f'ROLLBACK TO SAVEPOINT "{savepoint}"')
+            db.execute(f'RELEASE SAVEPOINT "{savepoint}"')
+        else:
+            db.rollback()
+        raise
+    else:
+        if nested:
+            db.execute(f'RELEASE SAVEPOINT "{savepoint}"')
+        else:
+            db.commit()
 
 
 def close_db(_error=None):
@@ -55,6 +92,7 @@ def close_db(_error=None):
 def init_db(app):
     with app.app_context():
         db = connect()
+        db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
         payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(payments)").fetchall()}
         for name in ("mpesa_reference", "paid_at"):
@@ -71,6 +109,8 @@ def init_db(app):
             db.execute("ALTER TABLE system_subscription_payments ADD COLUMN mpesa_reference TEXT DEFAULT ''")
         db.execute("CREATE INDEX IF NOT EXISTS idx_payments_mpesa_reference ON payments(mpesa_reference)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_payments_claim_match ON payments(phone,created_at)")
+        db.execute("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
+        db.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(1,?)", (datetime.now(ZoneInfo(app.config["TIMEZONE"])).isoformat(timespec="seconds"),))
         now = datetime.now(ZoneInfo(app.config["TIMEZONE"])).isoformat(timespec="seconds")
         db.execute("INSERT OR IGNORE INTO system_subscription(id,installed_at,paid_until,updated_at) VALUES(1,?,'',?)", (now, now))
         db.commit()

@@ -53,9 +53,12 @@ def create_app():
     log_dir = app.root_path + "/logs"
     import os
     os.makedirs(log_dir, exist_ok=True)
-    handler = RotatingFileHandler(log_dir + "/app.log", maxBytes=1_000_000, backupCount=3)
-    handler.setLevel(logging.INFO)
-    app.logger.addHandler(handler)
+    try:
+        handler = RotatingFileHandler(log_dir + "/app.log", maxBytes=1_000_000, backupCount=3)
+        handler.setLevel(logging.INFO)
+        app.logger.addHandler(handler)
+    except OSError as exc:
+        app.logger.warning("File logging unavailable; using the configured stream handler: %s", exc)
     app.register_blueprint(customer_bp)
     app.register_blueprint(admin_bp)
 

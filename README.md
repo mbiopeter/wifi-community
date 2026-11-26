@@ -253,7 +253,7 @@ SQLite is stored at `DATABASE_PATH` (default `database/wifi.db`). The schema is 
 - `settings`, `audit_logs`, `webhook_events`
 - `system_subscription`, `system_subscription_payments`, `admins`
 
-`models.py` mirrors the current table names and fields with typed Python records. It does not create tables or alter the database. `database.py` remains the schema owner, so the existing SQLite file and startup migrations retain their current structure. Catalog operations use `repositories.py`; its `Repository` interface separates those model operations from the SQLite implementation. The repository owns transaction commit/rollback for operations made through that interface.
+`models.py` mirrors the current table names and fields with typed Python records. It does not create tables or alter the database. `database.py` owns the SQLite schema, foreign-key enforcement, and the `schema_migrations` ledger; startup changes remain additive for existing installations. SQLite connections are request-scoped, enable foreign keys and a 15-second busy timeout, and use WAL mode. Use `database.transaction()` for atomic units of work; nested calls use savepoints and do not commit their caller's transaction. Catalog operations use `repositories.py`; its `Repository` interface separates those model operations from the SQLite implementation. SQLite remains the only implemented provider.
 
 ### Preparing a MySQL provider
 

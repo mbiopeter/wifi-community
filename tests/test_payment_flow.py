@@ -14,7 +14,10 @@ def configured_app(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "PAYSTACK_SECRET_KEY", "sk_test_fake")
     monkeypatch.setattr(Config, "PAYSTACK_WEBHOOK_SECRET", "whsec_fake")
     app = create_app()
-    app.config.update(TESTING=True, SECRET_KEY="test-secret-key-with-sufficient-length")
+    app.config.update(TESTING=True, SECRET_KEY="test-secret-key-with-sufficient-length", SYSTEM_FREE_DAYS=36500)
+    with app.app_context():
+        connect().execute("UPDATE system_subscription SET paid_until='2099-01-01T00:00:00+00:00' WHERE id=1")
+        connect().commit()
     return app
 
 

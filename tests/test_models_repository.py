@@ -3,7 +3,7 @@ import sqlite3
 from flask import Flask
 
 from config import Config
-from database import SCHEMA
+from database import SCHEMA, transaction
 from models import Package, PrivateOffer, Setting
 from repositories import SQLiteRepository
 from routes.admin import bp as admin_bp
@@ -57,6 +57,29 @@ def test_repository_supports_settings_table_string_primary_key():
     setting.value = "0"
     assert repo.update(setting)
     assert repo.get(Setting, "allow_package_speed").value == "0"
+
+
+def test_transaction_rolls_back_nested_work_without_ending_outer_transaction():
+    connection = sqlite3.connect(":memory:")
+    connection.executescript(SCHEMA)
+    connection.execute("INSERT INTO settings(key,value) VALUES('outer','before')")
+    connection.commit()
+
+    with transaction(connection):
+        connection.execute("UPDATE settings SET value='after' WHERE key='outer'")
+        try:
+            with transaction(connection):
+                connection.execute("INSERT INTO settings(key,value) VALUES('nested','discard')")
+                raise RuntimeError("rollback nested work")
+        except RuntimeError:
+            pass
+        assert connection.in_transaction
+        assert connection.execute("SELECT value FROM settings WHERE key='outer'").fetchone()[0] == "after"
+        assert connection.execute("SELECT 1 FROM settings WHERE key='nested'").fetchone() is None
+
+    assert not connection.in_transaction
+    assert connection.execute("SELECT value FROM settings WHERE key='outer'").fetchone()[0] == "after"
+    connection.close()
 
 
 def admin_client(database_path):
